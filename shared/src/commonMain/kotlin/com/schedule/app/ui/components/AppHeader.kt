@@ -1,5 +1,7 @@
 package com.schedule.app.ui.components
 
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,7 +62,7 @@ fun AppHeader(
             }
         },
         actions = {
-            IconButton(onClick = onSettingsClick) {
+            SettingsButton(onSettingsClick) {
                 Icon(
                     imageVector = Icons.Outlined.Settings,
                     contentDescription = "Настройки",
@@ -122,7 +124,7 @@ fun WideAppHeader(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = onSettingsClick) {
+            SettingsButton(onSettingsClick) {
                 Icon(
                     imageVector = Icons.Outlined.Settings,
                     contentDescription = "Настройки",
@@ -131,4 +133,17 @@ fun WideAppHeader(
             }
         }
     }
+}
+
+// Кнопка настроек с тем же вжатием, что у карточек; мелкий элемент сжимаем сильнее
+@Composable
+private fun SettingsButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val press = rememberPressProgress(interaction)
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.pressSquish(press, pressedScale = 0.82f),
+        interactionSource = interaction,
+        content = content,
+    )
 }

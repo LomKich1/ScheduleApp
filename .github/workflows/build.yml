@@ -203,9 +203,9 @@ jobs:
           - os: ubuntu-latest
             task: packageDeb
             artifact-glob: desktopApp/build/compose/binaries/main/deb/*.deb
-          - os: macos-latest
-            task: packageDmg
-            artifact-glob: desktopApp/build/compose/binaries/main/dmg/*.dmg
+#          - os: macos-latest
+#            task: packageDmg
+#            artifact-glob: desktopApp/build/compose/binaries/main/dmg/*.dmg
     runs-on: ${{ matrix.os }}
 
     steps:
@@ -260,61 +260,61 @@ jobs:
           path: ${{ matrix.artifact-glob }}
           if-no-files-found: error
 
-  build-ios:
-    name: 🍎 Build iPhone app
-    needs: prepare
-    runs-on: macos-latest
+#  build-ios:
+#    name: 🍎 Build iPhone app
+#    needs: prepare
+#    runs-on: macos-latest
 
-    steps:
-      - uses: actions/checkout@v4
+#    steps:
+#      - uses: actions/checkout@v4
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
+#      - name: Set up JDK 17
+#        uses: actions/setup-java@v4
+#        with:
+#          java-version: '17'
+#          distribution: 'temurin'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+#      - name: Set up Gradle
+#        uses: gradle/actions/setup-gradle@v4
 
-      # services.gradle.org / github.com периодически отвечают 504 или таймаутом
-      # при скачивании дистрибутива wrapper'а — один такой сбой валил джобу.
-      # Прогреваем wrapper с повторами, до реальной сборки.
-      - name: Download Gradle distribution (с повторами)
-        shell: bash
-        run: |
-          # Бит запуска теряется, если репозиторий перезалит из архива/с телефона.
-          chmod +x gradlew
-          for i in 1 2 3 4 5; do
-            ./gradlew --version && exit 0
-            echo "Попытка $i не удалась, ждём $((i * 15)) c…"
-            sleep $((i * 15))
-          done
-          exit 1
+#      # services.gradle.org / github.com периодически отвечают 504 или таймаутом
+#      # при скачивании дистрибутива wrapper'а — один такой сбой валил джобу.
+#      # Прогреваем wrapper с повторами, до реальной сборки.
+#      - name: Download Gradle distribution (с повторами)
+#        shell: bash
+#        run: |
+#          # Бит запуска теряется, если репозиторий перезалит из архива/с телефона.
+#          chmod +x gradlew
+#          for i in 1 2 3 4 5; do
+#            ./gradlew --version && exit 0
+#            echo "Попытка $i не удалась, ждём $((i * 15)) c…"
+#            sleep $((i * 15))
+#          done
+#          exit 1
 
-      # Собираем и симуляторный, и устройство-ориентированный Kotlin framework.
-      - name: Build shared iOS frameworks
-        run: ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 :shared:linkReleaseFrameworkIosArm64
+#      # Собираем и симуляторный, и устройство-ориентированный Kotlin framework.
+#      - name: Build shared iOS frameworks
+#        run: ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 :shared:linkReleaseFrameworkIosArm64
 
-      # Это неподписанная сборка для симулятора. Подписанный .ipa для реального
-      # iPhone появляется после настройки Apple Developer Team в Xcode.
-      - name: Build iPhone Simulator app
-        run: >-
-          xcodebuild -project iosApp/ScheduleApp.xcodeproj -scheme ScheduleApp
-          -configuration Debug -sdk iphonesimulator
-          -derivedDataPath "$RUNNER_TEMP/ScheduleApp-derived" build
-          CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO
+#      # Это неподписанная сборка для симулятора. Подписанный .ipa для реального
+#      # iPhone появляется после настройки Apple Developer Team в Xcode.
+#      - name: Build iPhone Simulator app
+#        run: >-
+#          xcodebuild -project iosApp/ScheduleApp.xcodeproj -scheme ScheduleApp
+#          -configuration Debug -sdk iphonesimulator
+#          -derivedDataPath "$RUNNER_TEMP/ScheduleApp-derived" build
+#          CODE_SIGNING_ALLOWED=NO ARCHS=arm64 ONLY_ACTIVE_ARCH=NO
 
-      - name: Upload iPhone Simulator app
-        uses: actions/upload-artifact@v4
-        with:
-          name: ios-simulator-app
-          path: ${{ runner.temp }}/ScheduleApp-derived/Build/Products/Debug-iphonesimulator/ScheduleApp.app
-          if-no-files-found: error
+#      - name: Upload iPhone Simulator app
+#        uses: actions/upload-artifact@v4
+#        with:
+#          name: ios-simulator-app
+#          path: ${{ runner.temp }}/ScheduleApp-derived/Build/Products/Debug-iphonesimulator/ScheduleApp.app
+#          if-no-files-found: error
 
   publish:
     name: 📦 Publish Release
-    needs: [prepare, build-android, build-desktop, build-ios]
+    needs: [prepare, build-android, build-desktop] # , build-ios]
     runs-on: ubuntu-latest
     # Релиз создаётся ТОЛЬКО из main/master. На dev (и любой другой ветке,
     # например при тестовом workflow_dispatch --ref dev) сборка доходит
@@ -400,7 +400,6 @@ jobs:
           **Android:** скачай `.apk`, разреши "Неизвестные источники", установи.
           **Windows:** скачай `.msi`, запусти — ставится и обновляется поверх старой версии автоматически.
           **Linux (deb-based):** `sudo dpkg -i ScheduleApp-*.deb`
-          **macOS:** открой `.dmg`, перенеси ScheduleApp в Applications и запусти его.
 
           | Файл | Платформа |
           |------|-----------|
@@ -408,7 +407,6 @@ jobs:
           | `...apk` (без суффикса) | Android, релиз (подписан, только если настроен keystore) |
           | `...msi` | Windows |
           | `...deb` | Linux (Debian/Ubuntu) |
-          | `...dmg` | macOS |
 
           ---
 

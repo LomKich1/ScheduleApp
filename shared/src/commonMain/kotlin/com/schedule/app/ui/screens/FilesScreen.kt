@@ -226,7 +226,8 @@ private fun FilesList(
                 FileCard(
                     file = file,
                     onClick = { onClick(file) },
-                    shape = groupedListShape(index, files.size),
+                    index = index,
+                    count = files.size,
                 )
             }
         }

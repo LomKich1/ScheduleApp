@@ -1,5 +1,10 @@
 package com.schedule.app.ui.screens
 
+import androidx.compose.material.icons.outlined.SwapVert
+import com.schedule.app.ui.components.ScheduleTogglePlacement
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SegmentedButton
 import com.schedule.app.ui.components.pressSquish
 import com.schedule.app.ui.components.rememberPressProgress
 import androidx.compose.ui.unit.lerp
@@ -274,6 +279,13 @@ fun SettingsScreen(
 
                 Spacer(Modifier.height(20.dp))
 
+                // ── Положение тумблера Ученики/Преподаватели ────────────────
+                CascadeEntranceItem(index = 2, triggerKey = Unit, enabled = entranceAnimOn, edge = CascadeEdge.RIGHT) {
+                    TogglePlacementSetting()
+                }
+
+                Spacer(Modifier.height(20.dp))
+
                 // ── Debug-only ──────────────────────────────────────────────
                 // Видно только в debug-сборке (IsDebugBuild).
                 if (IsDebugBuild) {
@@ -530,3 +542,34 @@ private fun transparentListItemColors() =
 @org.jetbrains.compose.ui.tooling.preview.Preview
 @Composable
 private fun PreviewSettingsDark() = AppTheme(ThemePreset.DARK) { SettingsScreen(onBack = {}) }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TogglePlacementSetting() {
+    val placement by AppPrefs.scheduleTogglePlacement.collectAsState()
+    val options = listOf(
+        ScheduleTogglePlacement.TOP to "Сверху",
+        ScheduleTogglePlacement.BOTTOM to "Снизу",
+    )
+    Column {
+        SettingsSectionLabel("Переключатель")
+        SettingsListCard {
+            ListItem(
+                colors = transparentListItemColors(),
+                leadingContent = { Icon(Icons.Outlined.SwapVert, contentDescription = null) },
+                headlineContent = { Text("Где показывать «Ученики / Преподаватели»") },
+            )
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            ) {
+                options.forEachIndexed { index, (value, label) ->
+                    SegmentedButton(
+                        selected = placement == value,
+                        onClick = { AppPrefs.setScheduleTogglePlacement(value) },
+                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
+                    ) { Text(label) }
+                }
+            }
+        }
+    }
+}

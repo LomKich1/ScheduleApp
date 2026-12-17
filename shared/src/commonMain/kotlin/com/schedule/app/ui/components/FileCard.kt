@@ -1,5 +1,7 @@
 package com.schedule.app.ui.components
 
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -35,17 +37,21 @@ import com.schedule.app.data.model.ScheduleFile
 fun FileCard(
     file: ScheduleFile,
     onClick: () -> Unit,
-    shape: Shape = MaterialTheme.shapes.large,
+    index: Int,
+    count: Int,
 ) {
     val scheme = MaterialTheme.colorScheme
     val containerColor = if (file.isToday) scheme.primaryContainer else scheme.surfaceContainer
     val contentColor = if (file.isToday) scheme.onPrimaryContainer else scheme.onSurface
     val supportingColor = if (file.isToday) scheme.onPrimaryContainer else scheme.onSurfaceVariant
 
+    val interaction = remember { MutableInteractionSource() }
+    val press = rememberPressProgress(interaction)
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = shape,
+        interactionSource = interaction,
+        modifier = Modifier.fillMaxWidth().pressSquish(press),
+        shape = groupedListShape(index, count, press.value),
         colors = CardDefaults.cardColors(containerColor = containerColor),
     ) {
         ListItem(
