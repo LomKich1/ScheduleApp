@@ -1,5 +1,8 @@
 package com.schedule.app.ui.screens
 
+import com.schedule.app.ui.components.pressSquish
+import com.schedule.app.ui.components.rememberPressProgress
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.schedule.app.util.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -331,10 +334,16 @@ private fun TeacherPairsOverlay(
 
     BackHandler(enabled = active) { dismissState.dismiss() }
 
+    // День недели и дата из расписания; пока грузится — дата из файла
+    val headerDate = when (val state = uiState) {
+            is TeacherScheduleUiState.Success -> state.day.header
+            else -> selection.file.dateLabel
+    }
+
     val pairsHeader = ScheduleHeaderInfo(
         title         = selection.teacher,
         placeholder   = "",
-        dateText      = selection.file.dateLabel,
+        dateText      = headerDate,
         isPairsScreen = true,
         isLoading     = uiState is TeacherScheduleUiState.Loading,
         progress      = 1f,
@@ -467,7 +476,8 @@ private fun TeacherPickerScreen(
                 ) {
                     TeacherCard(
                         name = teacher,
-                        shape = groupedListShape(idx, teachers.size),
+                        index = idx,
+                        count = teachers.size,
                     ) { onSelect(teacher) }
                 }
             }
@@ -503,16 +513,20 @@ private fun TeacherPickerHint(count: Int, topPadding: Dp = 0.dp) {
 @Composable
 private fun TeacherCard(
     name: String,
-    shape: Shape,
+    index: Int,
+    count: Int,
     onClick: () -> Unit,
 ) {
     val scheme    = MaterialTheme.colorScheme
     val container = scheme.surfaceContainer
     val nameColor = scheme.onSurface
+    val interaction = remember { MutableInteractionSource() }
+    val press = rememberPressProgress(interaction)
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = shape,
+        interactionSource = interaction,
+        modifier = Modifier.fillMaxWidth().pressSquish(press),
+        shape = groupedListShape(index, count, press.value),
         colors = CardDefaults.cardColors(containerColor = container),
     ) {
         ListItem(
@@ -579,10 +593,8 @@ private fun TeacherSchedContent(day: TeacherDay, clockMin: Int, entranceTrigger:
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 100.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 100.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
     ) {
-        item { ScheduleSectionHeader(day.header) }
-
         // На "экран пар" попадают только двигаясь вперёд (выбрали преподавателя) —
         // назад сюда не возвращаются, поэтому направление каскада всегда с правого края.
         itemsIndexed(day.lessons, key = { idx, _ -> idx }) { idx, lesson ->
@@ -595,6 +607,7 @@ private fun TeacherSchedContent(day: TeacherDay, clockMin: Int, entranceTrigger:
                 TeacherPairCard(
                     lesson = lesson,
                     status = liveStatuses.getOrNull(idx) ?: TeacherLessonStatus(),
+                    shape = groupedListShape(idx, day.lessons.size),
                 )
             }
         }
@@ -614,7 +627,7 @@ private data class TeacherLessonStatus(
 // а главная строка — ГРУППА, предмет идёт под ней уточнением.
 
 @Composable
-private fun TeacherPairCard(lesson: TeacherLessonEntry, status: TeacherLessonStatus) {
+private fun TeacherPairCard(lesson: TeacherLessonEntry, status: TeacherLessonStatus, shape: Shape) {
     val scheme = MaterialTheme.colorScheme
     val containerColor = when {
         status.isNow  -> scheme.primaryContainer
@@ -634,9 +647,9 @@ private fun TeacherPairCard(lesson: TeacherLessonEntry, status: TeacherLessonSta
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .padding(bottom = 8.dp)
+            .padding(bottom = GroupedListGap)
             .then(if (isWindow) Modifier.alpha(0.6f) else Modifier),
-        shape = MaterialTheme.shapes.large,
+        shape = shape,
         colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = contentColor),
     ) {
         run {

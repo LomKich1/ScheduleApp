@@ -1,5 +1,8 @@
 package com.schedule.app.ui.screens
 
+import com.schedule.app.ui.components.pressSquish
+import com.schedule.app.ui.components.rememberPressProgress
+import androidx.compose.ui.unit.lerp
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateDpAsState
@@ -124,6 +127,7 @@ fun SettingsScreen(
     var showCredits by remember { mutableStateOf(false) }
     var secretFired by remember { mutableStateOf(false) }
     val saveInteraction = remember { MutableInteractionSource() }
+    val savePress = rememberPressProgress(saveInteraction)
     val haptics = LocalHapticFeedback.current
     LaunchedEffect(saveInteraction) {
         var hold: Job? = null
@@ -303,7 +307,9 @@ fun SettingsScreen(
                         },
                         enabled = canSave,
                         interactionSource = saveInteraction,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        modifier = Modifier.fillMaxWidth().height(52.dp).pressSquish(savePress, pressedScale = 0.95f),
+                        // Пилюля → скруглённый прямоугольник, как pressed shape в M3 Expressive
+                        shape = RoundedCornerShape(lerp(26.dp, 12.dp, savePress.value.coerceIn(0f, 1f))),
                     ) {
                         Text("Сохранить")
                     }

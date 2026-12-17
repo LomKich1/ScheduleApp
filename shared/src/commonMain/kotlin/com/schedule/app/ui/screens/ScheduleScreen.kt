@@ -1,5 +1,8 @@
 package com.schedule.app.ui.screens
 
+import com.schedule.app.ui.components.pressSquish
+import com.schedule.app.ui.components.rememberPressProgress
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.schedule.app.util.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -406,10 +409,17 @@ private fun PairsOverlay(
     // за край в ScheduleHostScreen, она не должна перехватывать back.
     BackHandler(enabled = active) { dismissState.dismiss() }
 
+    // День недели и дата из расписания; пока грузится — дата из файла
+    val headerDate = when (val state = uiState) {
+            is ScheduleUiState.Success -> state.day.header
+            is ScheduleUiState.OnPractice -> state.headerText
+            else -> selection.file.dateLabel
+    }
+
     val pairsHeader = ScheduleHeaderInfo(
         title         = selection.group,
         placeholder   = "",
-        dateText      = selection.file.dateLabel,
+        dateText      = headerDate,
         isPairsScreen = true,
         isLoading     = uiState is ScheduleUiState.Loading,
         progress      = 1f,
@@ -591,7 +601,8 @@ private fun GroupPickerScreen(
                     GroupCard(
                         name = group,
                         isPinned = group == pinnedInFile,
-                        shape = groupedListShape(idx, orderedGroups.size),
+                        index = idx,
+                        count = orderedGroups.size,
                     ) { onSelect(group) }
                 }
             }
@@ -606,16 +617,20 @@ private fun GroupPickerScreen(
 private fun GroupCard(
     name: String,
     isPinned: Boolean,
-    shape: Shape,
+    index: Int,
+    count: Int,
     onClick: () -> Unit,
 ) {
     val scheme    = MaterialTheme.colorScheme
     val container = if (isPinned) scheme.primaryContainer else scheme.surfaceContainer
     val nameColor = if (isPinned) scheme.onPrimaryContainer else scheme.onSurface
+    val interaction = remember { MutableInteractionSource() }
+    val press = rememberPressProgress(interaction)
     Card(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
-        shape = shape,
+        interactionSource = interaction,
+        modifier = Modifier.fillMaxWidth().pressSquish(press),
+        shape = groupedListShape(index, count, press.value),
         colors = CardDefaults.cardColors(containerColor = container),
     ) {
         ListItem(
@@ -677,23 +692,16 @@ private fun SchedContent(day: ScheduleDay, clockMin: Int, entranceTrigger: Any) 
         }
     }
 
-    val currentStatus = liveStatuses.firstOrNull { it.isNow }
-    val currentLesson = if (currentStatus != null)
-        day.lessons[liveStatuses.indexOf(currentStatus)] else null
+    // «Окна» после последней пары не показываем; окна между парами остаются
+    val lessons = remember(day) { day.lessons.dropLastWhile { it.isWindow } }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 100.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
+        contentPadding = PaddingValues(top = 8.dp, bottom = 100.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()),
     ) {
-        if (currentLesson != null && currentStatus != null) {
-            item { LiveBar(lesson = currentLesson, status = currentStatus) }
-        }
-
-        item { ScheduleSectionHeader(day.header) }
-
         // На "экран пар" попадают только двигаясь вперёд (выбрали группу) — назад
         // сюда не возвращаются, поэтому направление каскада всегда с правого края.
-        itemsIndexed(day.lessons, key = { _, lesson -> lesson.num }) { idx, lesson ->
+        itemsIndexed(lessons, key = { _, lesson -> lesson.num }) { idx, lesson ->
             val status = liveStatuses.getOrNull(idx) ?: LessonStatus()
             CascadeEntranceItem(
                 index      = idx,
@@ -701,7 +709,7 @@ private fun SchedContent(day: ScheduleDay, clockMin: Int, entranceTrigger: Any) 
                 enabled    = entranceEnabled,
                 edge       = CascadeEdge.RIGHT,
             ) {
-                PairCard(lesson = lesson, status = status)
+                PairCard(lesson = lesson, status = status, shape = groupedListShape(idx, lessons.size))
             }
         }
     }
@@ -714,55 +722,10 @@ private data class LessonStatus(
     val remainText: String? = null,
 )
 
-// ─── Live progress bar ────────────────────────────────────────────────────────
-
-@Composable
-private fun LiveBar(lesson: LessonEntry, status: LessonStatus) {
-    val scheme = MaterialTheme.colorScheme
-    val animProg by animateFloatAsState(
-        targetValue   = status.progressPct,
-        animationSpec = tween(30_000, easing = LinearEasing),
-        label         = "liveProgress",
-    )
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor = scheme.primaryContainer,
-            contentColor   = scheme.onPrimaryContainer,
-        ),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "▶ ${lesson.subject}",
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(12.dp))
-                Text(status.remainText ?: "", style = MaterialTheme.typography.labelMedium)
-            }
-            LinearProgressIndicator(
-                progress   = { animProg },
-                modifier   = Modifier.fillMaxWidth().height(4.dp),
-                color      = scheme.primary,
-                trackColor = scheme.surfaceContainerHighest.copy(alpha = 0.6f),
-            )
-        }
-    }
-}
-
 // ─── PairCard ─────────────────────────────────────────────────────────────────
 
 @Composable
-private fun PairCard(lesson: LessonEntry, status: LessonStatus) {
+private fun PairCard(lesson: LessonEntry, status: LessonStatus, shape: Shape) {
     val scheme = MaterialTheme.colorScheme
     val containerColor = when {
         status.isNow  -> scheme.primaryContainer
@@ -782,9 +745,9 @@ private fun PairCard(lesson: LessonEntry, status: LessonStatus) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .padding(bottom = 8.dp)
+            .padding(bottom = GroupedListGap)
             .then(if (isWindow) Modifier.alpha(0.6f) else Modifier),
-        shape = MaterialTheme.shapes.large,
+        shape = shape,
         colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = contentColor),
     ) {
         if (isWindow) {
