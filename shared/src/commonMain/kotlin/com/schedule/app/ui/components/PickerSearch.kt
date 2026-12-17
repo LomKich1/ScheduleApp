@@ -459,7 +459,7 @@ fun SearchResultsLayer(
     // рекомпозицию списка результатов на каждый кадр.
     topInsetPx: () -> Int = { 0 },
     bottomInsetPx: Density.() -> Int = { 0 },
-    card: @Composable (name: String, shape: Shape) -> Unit,
+    card: @Composable (name: String, index: Int, count: Int) -> Unit,
 ) {
     val c = LocalAppColors.current
     val hideKeyboard = rememberHideKeyboard()
@@ -503,7 +503,7 @@ fun SearchResultsLayer(
                 )
             }
             matches.forEachIndexed { index, name ->
-                card(name, groupedListShape(index, matches.size))
+                card(name, index, matches.size)
             }
         }
     }

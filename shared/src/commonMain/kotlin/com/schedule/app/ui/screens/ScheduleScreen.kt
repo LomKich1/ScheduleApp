@@ -332,8 +332,8 @@ fun ScheduleScreen(
                     items    = ready.groups,
                     topInsetPx    = pad.resultsTopPx,
                     bottomInsetPx = pad.resultsBottomPx,
-                ) { name, shape ->
-                    GroupCard(name = name, isPinned = false, shape = shape) {
+                ) { name, index, count ->
+                    GroupCard(name = name, isPinned = false, index = index, count = count) {
                         hideKeyboard()
                         onSelectGroup(name)
                     }

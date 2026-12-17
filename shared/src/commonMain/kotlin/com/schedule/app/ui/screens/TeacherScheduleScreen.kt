@@ -270,8 +270,8 @@ fun TeacherScheduleScreen(
                     items    = ready.teachers,
                     topInsetPx    = pad.resultsTopPx,
                     bottomInsetPx = pad.resultsBottomPx,
-                ) { name, shape ->
-                    TeacherCard(name = name, shape = shape) {
+                ) { name, index, count ->
+                    TeacherCard(name = name, index = index, count = count) {
                         hideKeyboard()
                         onSelectTeacher(name)
                     }
