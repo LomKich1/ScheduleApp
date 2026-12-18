@@ -68,7 +68,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
-import com.schedule.app.data.model.College
 import com.schedule.app.data.prefs.AppPrefs
 import com.schedule.app.ui.components.CascadeEdge
 import com.schedule.app.ui.components.CascadeEntranceItem
@@ -115,7 +114,6 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
 
     val savedUrl       by AppPrefs.yandexUrl.collectAsState()
-    val college        by AppPrefs.college.collectAsState()
     val savedGroup     by AppPrefs.groupName.collectAsState()
     val theme          by AppPrefs.themePreset.collectAsState()
     val rememberOn     by AppPrefs.rememberGroup.collectAsState()
@@ -205,25 +203,6 @@ fun SettingsScreen(
                 // Поле ссылки на Я.Диск и кнопка «Обновить список файлов» скрыты
                 // из UI по правкам дизайнера — AppPrefs.yandexUrl/saveYandexUrl
                 // остаются рабочими, список обновляется pull-to-refresh.
-
-                // ── Колледж (ВРЕМЕННО: потом переедет в меню из иконки колледжа) ──
-                Column {
-                    SettingsSectionLabel("Колледж")
-                    SettingsListCard {
-                        College.entries.forEach { item ->
-                            ListItem(
-                                colors = transparentListItemColors(),
-                                modifier = Modifier.clickable { AppPrefs.setCollege(item) },
-                                headlineContent = { Text(item.title) },
-                                trailingContent = {
-                                    if (item == college) Icon(Icons.Outlined.Check, contentDescription = null)
-                                },
-                            )
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(20.dp))
 
                 // ── Группа ──────────────────────────────────────────────────
                 CascadeEntranceItem(index = 0, triggerKey = Unit, enabled = entranceAnimOn, edge = CascadeEdge.RIGHT) {

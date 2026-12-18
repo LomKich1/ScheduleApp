@@ -15,15 +15,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
@@ -478,7 +479,9 @@ fun SearchResultsLayer(
             }
         }
 
-        Column(
+        // LazyColumn: запрос из одной буквы по ~2100 преподавателям даёт тысячи
+        // совпадений — строим только видимые карточки.
+        LazyColumn(
             modifier = modifier
                 .fillMaxSize()
                 .layout { measurable, constraints ->
@@ -489,20 +492,25 @@ fun SearchResultsLayer(
                     layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, top) }
                 }
                 .graphicsLayer { alpha = progress.value }
-                .nestedScroll(hideOnScroll)
-                .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp),
+                .nestedScroll(hideOnScroll),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(GroupedListGap),
         ) {
             if (query.isNotBlank() && matches.isEmpty()) {
-                Text(
-                    text     = "Ничего не найдено",
-                    color    = c.textSub,
-                    fontSize = 13.sp,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                )
+                item(key = "empty") {
+                    Text(
+                        text     = "Ничего не найдено",
+                        color    = c.textSub,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                    )
+                }
             }
-            matches.forEachIndexed { index, name ->
+            itemsIndexed(
+                items = matches,
+                key = { _, name -> name },
+                contentType = { _, _ -> "result" },
+            ) { index, name ->
                 card(name, index, matches.size)
             }
         }

@@ -38,6 +38,8 @@ import com.schedule.app.data.prefs.AnimPrefs
 import com.schedule.app.data.prefs.AppPrefs
 import com.schedule.app.data.prefs.TabAnimMode
 import com.schedule.app.ui.components.AppHeader
+import com.schedule.app.ui.components.CollegeSwitcherOverlay
+import com.schedule.app.ui.components.CollegeSwitcherState
 import com.schedule.app.ui.components.LocalWideLayout
 import com.schedule.app.ui.components.WIDE_LAYOUT_MIN_WIDTH
 import com.schedule.app.ui.components.WideAppHeader
@@ -163,6 +165,9 @@ private fun AppScaffoldBody(wide: Boolean) {
 
     val activeIndex = if (activeTab == Screen.Files.route) 0 else 1
 
+    // Меню выбора колледжа, вырастающее из иконки в шапке (см. CollegeSwitcher.kt).
+    val collegeSwitcher = remember { CollegeSwitcherState() }
+
     val swipable = rememberSwipableProgress(
         activeIndex = activeIndex,
         onSwitch = { idx -> switchTab(if (idx == 0) Screen.Files.route else Screen.Bells.route, animateEntrance = false) },
@@ -222,7 +227,10 @@ private fun AppScaffoldBody(wide: Boolean) {
         ) {
             if (wide) {
                 // ── ПК: Files и Bells рядом, свайпа/пилла нет ───────────────
-                WideAppHeader(onSettingsClick = { navController.navigate(Screen.Settings.route) })
+                WideAppHeader(
+                    onSettingsClick = { navController.navigate(Screen.Settings.route) },
+                    switcher = collegeSwitcher,
+                )
                 Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                         FilesScreen(
@@ -241,6 +249,7 @@ private fun AppScaffoldBody(wide: Boolean) {
             AppHeader(
                 activeRoute = activeTab,
                 onSettingsClick = { navController.navigate(Screen.Settings.route) },
+                switcher = collegeSwitcher,
             )
 
             // ── Вкладки: Files и Bells всегда в композиции ──────────────────
@@ -481,6 +490,9 @@ private fun AppScaffoldBody(wide: Boolean) {
                     ),
             )
         }
+
+        // ── Меню колледжа — ПОСЛЕДНИМ, поверх всего (и шапки, и пилла) ──────
+        CollegeSwitcherOverlay(collegeSwitcher)
     }
 }
 

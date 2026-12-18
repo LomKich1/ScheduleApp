@@ -20,8 +20,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -71,6 +69,8 @@ import com.schedule.app.data.model.TeacherLessonEntry
 import com.schedule.app.data.prefs.AppPrefs
 import com.schedule.app.ui.components.CascadeEdge
 import com.schedule.app.ui.components.CascadeEntranceItem
+import com.schedule.app.ui.components.rememberEntranceWave
+import com.schedule.app.ui.components.rememberPlaysEntrance
 import com.schedule.app.ui.components.GroupedListGap
 import com.schedule.app.ui.components.ListCardMinHeight
 import com.schedule.app.ui.components.groupedListShape
@@ -441,38 +441,33 @@ private fun TeacherPickerScreen(
         // центрируем по вертикали вместо прилипания к верху.
         val isShort = teachers.size <= 3
 
-        // См. подробный комментарий у аналогичной правки в GroupPickerScreen
-        // (ScheduleScreen.kt) — та же замена LazyColumn → Column+verticalScroll
-        // по той же причине (список конечный, до ~52 преподавателей по
-        // ростеру колледжа, виртуализация была дороже, чем просто держать всё
-        // в памяти), и по той же причине ScrollCascadeState тут больше не
-        // нужен. viewportBoundsPx — тоже см. там же и в CascadeEntrance.kt:
-        // гейтит старт анимации входа реальной видимостью карточки при
-        // скролле, а не фактом загрузки списка.
-        var viewportBoundsPx by remember { mutableStateOf<Rect?>(null) }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .onGloballyPositioned { viewportBoundsPx = it.boundsInWindow() }
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    bottom = bottomContentPadding,
-                    top = if (showHint) 2.dp else topContentPadding + 2.dp,
-                ),
+        // См. комментарий у аналогичной правки в GroupPickerScreen
+        // (ScheduleScreen.kt): LazyColumn + каскад только у первого экрана.
+        // Преподавателей в БРСО ~2100 — Column+verticalScroll тут не жил бы.
+        val wave = rememberEntranceWave(entranceTrigger)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                bottom = bottomContentPadding,
+                top = if (showHint) 2.dp else topContentPadding + 2.dp,
+            ),
             verticalArrangement = if (isShort)
                 Arrangement.spacedBy(GroupedListGap, Alignment.CenterVertically)
             else
                 Arrangement.spacedBy(GroupedListGap),
         ) {
-            teachers.forEachIndexed { idx, teacher ->
+            itemsIndexed(
+                items = teachers,
+                key = { _, teacher -> teacher },
+                contentType = { _, _ -> "teacher" },
+            ) { idx, teacher ->
                 CascadeEntranceItem(
                     index      = idx,
                     triggerKey = entranceTrigger,
-                    enabled    = entranceEnabled,
+                    enabled    = rememberPlaysEntrance(wave, idx, entranceEnabled),
                     edge       = entranceEdge,
-                    viewportBoundsPx = { viewportBoundsPx },
                 ) {
                     TeacherCard(
                         name = teacher,

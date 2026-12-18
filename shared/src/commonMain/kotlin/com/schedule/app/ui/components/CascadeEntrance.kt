@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,6 +60,40 @@ private val entranceSpringSpec = spring<Float>(
     dampingRatio = Spring.DampingRatioMediumBouncy,
     stiffness    = Spring.StiffnessLow,
 )
+
+// ─── Волна входа для виртуализированных списков ──────────────────────────────
+// Пикеры групп/преподавателей — LazyColumn: карточки создаются и уничтожаются
+// по мере прокрутки. Каскад должен играть только у карточек ПЕРВОГО экрана и
+// только в первые [windowMs] после открытия (или смены triggerKey): иначе
+// карточка, до которой долистали, получала бы задержку по своему index (до
+// 600 мс), а вернувшаяся в кадр — проигрывала бы въезд заново.
+//
+// Флаг НЕ State: он читается один раз при создании карточки и дальше не
+// меняется, поэтому его закрытие не вызывает рекомпозицию списка.
+
+@Stable
+class EntranceWave internal constructor() {
+    var open: Boolean = true
+        internal set
+}
+
+/** Максимум карточек сверху, которым вообще положена анимация входа. */
+const val ENTRANCE_WAVE_ITEMS = 12
+
+@Composable
+fun rememberEntranceWave(trigger: Any?, windowMs: Long = 1500L): EntranceWave {
+    val wave = remember(trigger) { EntranceWave() }
+    LaunchedEffect(wave) {
+        delay(windowMs)
+        wave.open = false
+    }
+    return wave
+}
+
+/** true — карточке с этим [index] нужно играть вход (решается один раз при создании). */
+@Composable
+fun rememberPlaysEntrance(wave: EntranceWave, index: Int, enabled: Boolean): Boolean =
+    remember(wave, enabled) { enabled && wave.open && index < ENTRANCE_WAVE_ITEMS }
 
 @Composable
 fun CascadeEntranceItem(

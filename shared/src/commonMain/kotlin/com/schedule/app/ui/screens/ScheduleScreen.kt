@@ -20,8 +20,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -49,12 +47,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +67,8 @@ import com.schedule.app.data.model.ScheduleFile
 import com.schedule.app.data.prefs.AppPrefs
 import com.schedule.app.ui.components.CascadeEdge
 import com.schedule.app.ui.components.CascadeEntranceItem
+import com.schedule.app.ui.components.rememberEntranceWave
+import com.schedule.app.ui.components.rememberPlaysEntrance
 import com.schedule.app.ui.components.GroupedListGap
 import com.schedule.app.ui.components.ListCardMinHeight
 import com.schedule.app.ui.components.groupedListShape
@@ -515,9 +512,10 @@ private fun GroupPickerScreen(
     // отличаясь только цветом/обводкой (см. GroupCard) — раньше тут были ещё
     // секционные подписи "ЗАПОМНЕННАЯ"/"ВСЕ ГРУППЫ" со своими отступами, которые
     // визуально рвали список на куски без особой пользы.
-    val orderedGroups = if (pinnedInFile != null)
-        listOf(pinnedInFile) + groups.filter { it != pinnedInFile }
-    else groups
+    val orderedGroups = remember(groups, pinnedInFile) {
+        if (pinnedInFile != null) listOf(pinnedInFile) + groups.filter { it != pinnedInFile }
+        else groups
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Подсказка — без дублирующего заголовка "Выберите вашу группу": он и так
@@ -545,58 +543,41 @@ private fun GroupPickerScreen(
         // вместо прилипания к верху с пустым "хвостом".
         val isShort = orderedGroups.size <= 3
 
-        // Раньше тут стоял LazyColumn — виртуализация, при которой карточки,
-        // ушедшие за пределы экрана, полностью уничтожаются и пересоздаются
-        // при возврате в вьюпорт. Список групп конечен и небольшой (обычно
-        // до полусотни строк в самом крупном файле), поэтому цена
-        // виртуализации (постоянная композиция/декомпозиция карточек при
-        // каждом скролле) оказалась дороже, чем просто держать все карточки
-        // в памяти сразу — LazyColumn и вызывал ощутимые подтормаживания при
-        // прокрутке, о которых просили разобраться. Обычный Column с
-        // verticalScroll строит вообще ВСЕ карточки один раз при первом
-        // появлении экрана и просто скроллит уже готовое дерево — скроллинг
-        // становится чисто графической операцией без перекомпозиции.
+        // LazyColumn: в списке бывает до сотен групп (БРСО — 95 в колледже),
+        // а у преподавателей — тысячи, поэтому строим только то, что на
+        // экране. Раньше тут был Column+verticalScroll, который строил ВСЕ
+        // карточки сразу, и у каждой висели свои onGloballyPositioned +
+        // snapshotFlow + 3 Animatable — на тысяче карточек это ~2 FPS.
         //
-        // Вместе с этим ScrollCascadeState (см. CascadeEntrance.kt) тут
-        // больше не нужен и убран: он существовал ИМЕННО для того, чтобы
-        // отличать "первое появление карточки" от "пересоздания при
-        // скролле" — раз пересоздания при скролле больше физически не
-        // происходит, разделять эти случаи незачем.
-        //
-        // viewportBoundsPx — компенсирует ДРУГОЙ побочный эффект того же
-        // перехода: раз все карточки строятся сразу, без него анимация
-        // входа проигрывалась бы у всех разом при открытии экрана, а не по
-        // факту попадания в кадр при скролле (см. подробный комментарий в
-        // CascadeEntrance.kt). Ловим bounds именно этого Column — он же и
-        // есть видимая область: fillMaxSize() выше заставляет его занимать
-        // ровно столько, сколько выделено родителем, а verticalScroll сам
-        // клипует содержимое по этим границам.
-        var viewportBoundsPx by remember { mutableStateOf<Rect?>(null) }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .onGloballyPositioned { viewportBoundsPx = it.boundsInWindow() }
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    bottom = bottomContentPadding,
-                    // Подсказка включена — она сама стоит под шапкой, списку
-                    // хватает 2.dp; выключена — списку нужен весь верхний отступ.
-                    top = if (showHint) 2.dp else topContentPadding + 2.dp,
-                ),
+        // Каскад входа играет только у карточек первого экрана и только
+        // сразу после открытия (см. rememberEntranceWave) — при прокрутке
+        // карточки появляются без анимации и без задержки.
+        val wave = rememberEntranceWave(entranceTrigger)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                bottom = bottomContentPadding,
+                // Подсказка включена — она сама стоит под шапкой, списку
+                // хватает 2.dp; выключена — списку нужен весь верхний отступ.
+                top = if (showHint) 2.dp else topContentPadding + 2.dp,
+            ),
             verticalArrangement = if (isShort)
                 Arrangement.spacedBy(GroupedListGap, Alignment.CenterVertically)
             else
                 Arrangement.spacedBy(GroupedListGap),
         ) {
-            orderedGroups.forEachIndexed { idx, group ->
+            itemsIndexed(
+                items = orderedGroups,
+                key = { _, group -> group },
+                contentType = { _, _ -> "group" },
+            ) { idx, group ->
                 CascadeEntranceItem(
                     index      = idx,
                     triggerKey = entranceTrigger,
-                    enabled    = entranceEnabled,
+                    enabled    = rememberPlaysEntrance(wave, idx, entranceEnabled),
                     edge       = entranceEdge,
-                    viewportBoundsPx = { viewportBoundsPx },
                 ) {
                     GroupCard(
                         name = group,

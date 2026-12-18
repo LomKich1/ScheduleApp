@@ -4,6 +4,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -38,27 +40,25 @@ import com.schedule.app.ui.navigation.Screen
 fun AppHeader(
     activeRoute: String,
     onSettingsClick: () -> Unit,
+    switcher: CollegeSwitcherState,
 ) {
     val title = if (activeRoute == Screen.Files.route) "Расписание" else "Звонки"
 
     TopAppBar(
         title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(
-                    imageVector = CamekIcon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(24.dp),
-                )
-                FlipTransitionText(
-                    text = title,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = MaterialTheme.typography.titleLarge.fontSize,
-                    fontWeight = FontWeight.Medium,
-                )
+            // Иконка колледжа — кнопка (см. CollegeSwitcher.kt). Область нажатия
+            // 48dp, поэтому блок сдвинут на -12dp (иконка стоит там же, где стояла),
+            // а название сдвинуто на столько же назад — отступ между ними прежний (12dp).
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CollegeHeaderIcon(switcher, Modifier.offset(x = (-12).dp))
+                Box(Modifier.offset(x = (-12).dp)) {
+                    FlipTransitionText(
+                        text = title,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = MaterialTheme.typography.titleLarge.fontSize,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
             }
         },
         actions = {
@@ -87,6 +87,7 @@ fun AppHeader(
 @Composable
 fun WideAppHeader(
     onSettingsClick: () -> Unit,
+    switcher: CollegeSwitcherState,
 ) {
     Row(
         modifier = Modifier
@@ -98,19 +99,14 @@ fun WideAppHeader(
         Row(
             modifier = Modifier.weight(1f).padding(start = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                imageVector = CamekIcon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(24.dp),
-            )
+            CollegeHeaderIcon(switcher, Modifier.offset(x = (-12).dp))
             Text(
                 text = "Расписание",
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.offset(x = (-12).dp),
             )
         }
         Row(
