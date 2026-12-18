@@ -2,8 +2,8 @@ package com.schedule.app.ui.components
 
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -46,6 +46,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -76,8 +77,16 @@ import kotlin.math.roundToInt
 //
 // Как устроено:
 //  • Вся анимация — ОДИН прогресс [CollegeSwitcherState.progress] (0 = иконка в
-//    шапке, 1 = окно открыто). Он живёт на пружине (с лёгким перелётом за 1 —
-//    это и даёт «живое» расправление окна в духе M3 Expressive).
+//    шапке, 1 = окно открыто). Он идёт по кривой Безье (tween + cubic-bezier),
+//    а НЕ по пружине: перелёта за 1 нет, поэтому форма окна всегда помещается
+//    в свой слой (раньше при перелёте скругление вылезало за слой и углы
+//    обрезались «острыми гранями»).
+//  • Позиции и размеры НЕ округляются до целых пикселей: окно и иконка
+//    сдвигаются через translation/scale слоя в float. Иконка измеряется один
+//    раз в целевом размере и масштабируется, а не перемеряется на каждом кадре.
+//  • Траектория — с небольшой дугой: по X окно «убегает» вперёд, по Y отстаёт
+//    (как в Material container transform), поэтому иконка летит по кривой, а
+//    не по прямой.
 //  • Прогресс читается только в layout/graphicsLayer-лямбдах, поэтому за время
 //    анимации нет ни одной рекомпозиции — только перерасчёт layout и draw.
 //  • Окно (sheet) ВСЕГДА измеряется в целевом размере (текст не переносится
@@ -95,8 +104,14 @@ private val SHEET_MARGIN = 24.dp
 private val SHEET_CORNER = 28.dp
 private val ANCHOR_CORNER = 8.dp
 
-private val OpenSpec = spring<Float>(dampingRatio = 0.78f, stiffness = 340f)
-private val CloseSpec = spring<Float>(dampingRatio = 1f, stiffness = 520f)
+// Длительность и кривые — главное, что крутить, если анимация кажется быстрой/резкой.
+private const val OPEN_MS = 700
+private const val CLOSE_MS = 440
+private val OpenEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)    // M3 emphasized decelerate: плавный «подлёт»
+private val CloseEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f) // стандартная симметричная: мягкая посадка в иконку
+
+// Насколько траектория изогнута (0 — прямая, 1 — сильная дуга).
+private const val ARC = 0.55f
 
 fun College.icon(): ImageVector = when (this) {
     College.CAMEK -> CamekIcon
@@ -105,7 +120,7 @@ fun College.icon(): ImageVector = when (this) {
 
 @Stable
 class CollegeSwitcherState {
-    /** 0 — иконка в шапке, 1 — окно открыто (во время пружины может слегка выходить за 1). */
+    /** 0 — иконка в шапке, 1 — окно открыто. Всегда в [0, 1]. */
     val progress = Animatable(0f)
 
     /** Границы иконки в шапке в координатах окна; обновляются самой иконкой. */
@@ -121,12 +136,13 @@ class CollegeSwitcherState {
         if (anchor == null) return
         visible = true
         open = true
-        progress.animateTo(1f, OpenSpec)
+        val left = 1f - progress.value
+        progress.animateTo(1f, tween((OPEN_MS * left).toInt().coerceAtLeast(160), easing = OpenEasing))
     }
 
     suspend fun hide() {
         open = false
-        progress.animateTo(0f, CloseSpec)
+        progress.animateTo(0f, tween((CLOSE_MS * progress.value).toInt().coerceAtLeast(160), easing = CloseEasing))
         if (!open) visible = false
     }
 }
@@ -233,7 +249,7 @@ private fun CollegeSwitcherContent(state: CollegeSwitcherState) {
                 }
             },
         ) { measurables, constraints ->
-            val p = state.progress.value
+            val p = state.progress.value.coerceIn(0f, 1f)
             val anchor = (state.anchor ?: Rect.Zero).translate(-rootOffset)
 
             val maxW = constraints.maxWidth
@@ -249,32 +265,43 @@ private fun CollegeSwitcherContent(state: CollegeSwitcherState) {
             )
             val targetH = sheet.height
 
-            // Прямоугольник окна: от границ иконки до центра экрана.
-            val left = lerp(anchor.left, (maxW - targetW) / 2f, p)
-            val top = lerp(anchor.top, (maxH - targetH) * 0.46f, p)
+            // Иконка измеряется ОДИН раз в целевом размере; дальше только scale слоя.
+            val iconBase = ICON_TARGET_SIZE.roundToPx()
+            val icon = measurables[1].measure(Constraints.fixed(iconBase, iconBase))
+
+            // Дуга: X опережает прогресс (ease-out), Y отстаёт (ease-in).
+            val px = lerp(p, 1f - (1f - p) * (1f - p), ARC)
+            val py = lerp(p, p * p, ARC)
+
+            // Всё в float — без округления до пикселей.
+            val left = lerp(anchor.left, (maxW - targetW) / 2f, px)
+            val top = lerp(anchor.top, (maxH - targetH) * 0.46f, py)
             val w = lerp(anchor.width, targetW.toFloat(), p).coerceAtLeast(1f)
             val h = lerp(anchor.height, targetH.toFloat(), p).coerceAtLeast(1f)
-            val radius = lerp(ANCHOR_CORNER.toPx(), SHEET_CORNER.toPx(), p.coerceIn(0f, 1f))
+            val radius = lerp(ANCHOR_CORNER.toPx(), SHEET_CORNER.toPx(), p)
+            val shadow = 18.dp.toPx() * p
 
-            // Иконка: размер и центр интерполируются от шапки к «шапке окна».
             val iconTarget = ICON_TARGET_SIZE.toPx()
-            val iconPx = lerp(min(anchor.width, anchor.height), iconTarget, p)
-                .roundToInt().coerceAtLeast(1)
-            val icon = measurables[1].measure(Constraints.fixed(iconPx, iconPx))
+            val iconSize = lerp(min(anchor.width, anchor.height), iconTarget, p)
+            val iconScale = iconSize / iconBase
             val iconCx = left + w / 2f
-            val iconCy = top + lerp(anchor.height / 2f, ICON_TOP_PAD.toPx() + iconTarget / 2f, p)
+            val iconCy = top + lerp(anchor.height / 2f, ICON_TOP_PAD.toPx() + iconTarget / 2f, py)
 
             layout(maxW, maxH) {
-                sheet.placeWithLayer(left.roundToInt(), top.roundToInt()) {
+                sheet.placeWithLayer(0, 0) {
+                    translationX = left
+                    translationY = top
                     clip = true
                     shape = RevealShape(w, h, radius)
-                    shadowElevation = 18.dp.toPx() * p.coerceIn(0f, 1f)
+                    shadowElevation = shadow
                 }
-                icon.place(
-                    (iconCx - iconPx / 2f).roundToInt(),
-                    (iconCy - iconPx / 2f).roundToInt(),
-                    zIndex = 1f,
-                )
+                icon.placeWithLayer(0, 0, zIndex = 1f) {
+                    transformOrigin = TransformOrigin(0.5f, 0.5f)
+                    scaleX = iconScale
+                    scaleY = iconScale
+                    translationX = iconCx - iconBase / 2f
+                    translationY = iconCy - iconBase / 2f
+                }
             }
         }
     }
@@ -314,7 +341,7 @@ private fun CollegeSheet(
                 .fillMaxWidth()
                 // Текст проявляется только когда окно уже заметно выросло и
                 // гаснет сразу при закрытии — иначе он «ползёт» вместе с рамкой.
-                .graphicsLayer { alpha = ((state.progress.value - 0.35f) / 0.4f).coerceIn(0f, 1f) }
+                .graphicsLayer { alpha = ((state.progress.value - 0.6f) / 0.35f).coerceIn(0f, 1f) }
                 .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
         ) {
             Text(
