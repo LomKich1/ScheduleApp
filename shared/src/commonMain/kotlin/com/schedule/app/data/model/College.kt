@@ -6,7 +6,7 @@ package com.schedule.app.data.model
 
 enum class College(val title: String, val subtitle: String) {
     /** Прежний источник: .doc-файлы на Я.Диске. */
-    CAMEK("Основной колледж", "Расписание с Яндекс.Диска"),
+    CAMEK("СаМеК", "Расписание с Яндекс.Диска"),
 
     /** СГЭУ, портал БРСО (brso.sseu.ru): публичный JSON API. */
     SSEU("СГЭУ", "Портал БРСО · brso.sseu.ru"),

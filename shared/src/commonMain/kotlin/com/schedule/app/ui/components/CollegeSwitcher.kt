@@ -3,6 +3,7 @@ package com.schedule.app.ui.components
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -105,13 +106,55 @@ private val SHEET_CORNER = 28.dp
 private val ANCHOR_CORNER = 8.dp
 
 // Длительность и кривые — главное, что крутить, если анимация кажется быстрой/резкой.
-private const val OPEN_MS = 700
+private const val OPEN_MS = 720
 private const val CLOSE_MS = 440
-private val OpenEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)    // M3 emphasized decelerate: плавный «подлёт»
+private val OpenEasing: Easing = FastOutExtraSlowInEasing        // «extra slow» хвост, как в приложениях Google
 private val CloseEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f) // стандартная симметричная: мягкая посадка в иконку
 
 // Насколько траектория изогнута (0 — прямая, 1 — сильная дуга).
 private const val ARC = 0.55f
+
+/**
+ * Android `fast_out_extra_slow_in` (он же M3 «emphasized»): два кубических
+ * Безье — резкий старт до ~40% пути за первые ~17% времени, а дальше очень
+ * долгое, мягкое затухание. Хвост заметно плавнее обычных cubic-bezier:
+ * в последние 20% времени проходит ~0.5% пути (у (0.2, 0, 0, 1) — ~1.5%),
+ * поэтому нет ощущения «доезжает и останавливается».
+ *
+ * Путь: M 0,0  C 0.05,0  0.133333,0.06  0.166666,0.4
+ *               C 0.208333,0.82  0.25,1  1,1
+ */
+private object FastOutExtraSlowInEasing : Easing {
+    override fun transform(fraction: Float): Float {
+        if (fraction <= 0f) return 0f
+        if (fraction >= 1f) return 1f
+        return if (fraction < 0.166666f) {
+            bezierY(fraction, 0f, 0.05f, 0.133333f, 0.166666f, 0f, 0f, 0.06f, 0.4f)
+        } else {
+            bezierY(fraction, 0.166666f, 0.208333f, 0.25f, 1f, 0.4f, 0.82f, 1f, 1f)
+        }
+    }
+
+    /** Находит t, при котором x(t) == [x], и возвращает y(t) (бисекция, 24 шага ≈ точность 6e-8). */
+    private fun bezierY(
+        x: Float,
+        x0: Float, x1: Float, x2: Float, x3: Float,
+        y0: Float, y1: Float, y2: Float, y3: Float,
+    ): Float {
+        var lo = 0f
+        var hi = 1f
+        repeat(24) {
+            val mid = (lo + hi) / 2f
+            if (cubic(mid, x0, x1, x2, x3) < x) lo = mid else hi = mid
+        }
+        return cubic((lo + hi) / 2f, y0, y1, y2, y3)
+    }
+
+    private fun cubic(t: Float, a: Float, b: Float, c: Float, d: Float): Float {
+        val u = 1f - t
+        return u * u * u * a + 3f * u * u * t * b + 3f * u * t * t * c + t * t * t * d
+    }
+}
 
 fun College.icon(): ImageVector = when (this) {
     College.CAMEK -> CamekIcon
