@@ -7,6 +7,7 @@ import com.schedule.app.data.model.TeacherDay
 import com.schedule.app.data.model.TeacherParseResult
 import com.schedule.app.data.parser.DocParser
 import com.schedule.app.data.parser.JsonScheduleParser
+import com.schedule.app.data.repository.BrsoRepository
 import com.schedule.app.util.IsDebugBuild
 import com.schedule.app.util.currentMinutesSinceMidnight
 import kotlinx.coroutines.Dispatchers
@@ -70,7 +71,9 @@ class TeacherPairsViewModel : ViewModel() {
     private suspend fun parseForTeacher(bytes: ByteArray, teacher: String, file: ScheduleFile) {
         withContext(Dispatchers.Default) {
             runCatching {
-                if (isDebugJsonFile(file)) {
+                if (BrsoRepository.isBrsoFile(file)) {
+                    BrsoRepository.teacherDay(teacher, file)
+                } else if (isDebugJsonFile(file)) {
                     JsonScheduleParser.parseForTeacher(
                         json        = bytes.decodeToString(),
                         teacherName = teacher,

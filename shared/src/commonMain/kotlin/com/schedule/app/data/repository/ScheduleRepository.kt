@@ -1,8 +1,8 @@
 package com.schedule.app.data.repository
 
 import com.schedule.app.util.Logger
+import com.schedule.app.data.model.College
 import com.schedule.app.data.model.ScheduleFile
-import com.schedule.app.data.remote.GitHubApi
 import com.schedule.app.data.remote.YandexDiskApi
 import com.schedule.app.util.scheduleFileFromName
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +28,14 @@ object ScheduleRepository {
     suspend fun getFiles(
         publicKey: String,
         forceRefresh: Boolean = false,
+        college: College = College.CAMEK,
     ): List<ScheduleFile> = withContext(Dispatchers.Default) {
+
+        // БРСО: дни считаются по календарю, в сеть не ходим (см. BrsoRepository).
+        if (college == College.SSEU) {
+            lastSource = "БРСО"
+            return@withContext withDebugFile(BrsoRepository.days())
+        }
 
         Logger.d(TAG, "getFiles() publicKey='$publicKey' forceRefresh=$forceRefresh")
 
@@ -68,41 +75,16 @@ object ScheduleRepository {
         val yandexErr = yandexResult.exceptionOrNull()
         Logger.w(TAG, "Яндекс.Диск ОШИБКА: ${yandexErr?.message}", yandexErr)
 
-        // ── Попытка 2: GitHub ─────────────────────────────────────────────
-        Logger.d(TAG, "Пробуем GitHub...")
-        val githubResult = runCatching {
-            GitHubApi.listFiles().mapNotNull { remote ->
-                val file = scheduleFileFromName(remote.name, downloadUrl = remote.downloadUrl, sha = remote.sha)
-                if (file == null) Logger.w(TAG, "  GitHub: имя '${remote.name}' не распознано")
-                file
-            }
-        }
-
-        if (githubResult.isSuccess) {
-            val files = githubResult.getOrThrow()
-            Logger.d(TAG, "GitHub: успех, ${files.size} файлов")
-            cachedKey   = publicKey
-            cachedFiles = files
-            lastSource  = "GitHub"
-            return@withContext withDebugFile(files)
-        }
-
-        val githubErr = githubResult.exceptionOrNull()
-        Logger.e(TAG, "GitHub ОШИБКА: ${githubErr?.message}", githubErr)
-
-        // Оба реальных источника недоступны — но если есть debug-файл,
+        // Источник недоступен — но если есть debug-файл,
         // хотя бы его показать вместо голой ошибки (удобно тестировать
         // JSON-парсинг вообще без сети/VPN).
         DebugFileStore.injectedFile?.let { debugFile ->
-            Logger.w(TAG, "Оба источника недоступны, но есть debug-файл — показываем только его")
+            Logger.w(TAG, "Я.Диск недоступен, но есть debug-файл — показываем только его")
             return@withContext listOf(debugFile)
         }
 
-        val errorMsg = "Нет соединения.\n" +
-            "Я.Диск: ${yandexErr?.message}\n" +
-            "GitHub: ${githubErr?.message}"
-        Logger.e(TAG, "Оба источника недоступны: $errorMsg")
-        throw Exception(errorMsg)
+        Logger.e(TAG, "Я.Диск недоступен: ${yandexErr?.message}")
+        throw Exception("Нет соединения.\n${yandexErr?.message}")
     }
 
     // Экран файла запускает загрузку сразу у двух ViewModel (группы и преподы),
@@ -122,12 +104,18 @@ object ScheduleRepository {
         file: ScheduleFile,
         onProgress: (Float) -> Unit = {},
     ): ByteArray = withContext(Dispatchers.Default) {
+        // День БРСО — не файл: данные запрашиваются по группе/преподавателю
+        // (см. BrsoRepository), тут качать нечего.
+        if (BrsoRepository.isBrsoFile(file)) {
+            onProgress(1f)
+            return@withContext ByteArray(0)
+        }
         // Debug-файл лежит в памяти, качать нечего — и кешировать нельзя (его
         // содержимое меняют прямо во время теста).
         if (DebugFileStore.isDebugUrl(file.downloadUrl)) {
             return@withContext downloadFileUncached(publicKey, file, onProgress)
         }
-        val key = "$publicKey|${file.downloadUrl}|${file.sha}"
+        val key = "$publicKey|${file.downloadUrl}"
         downloadMutex.withLock {
             val now = Clock.System.now().toEpochMilliseconds()
             val cached = lastDownloadBytes
@@ -161,8 +149,7 @@ object ScheduleRepository {
             val href = YandexDiskApi.getDownloadUrl(publicKey, path)
             YandexDiskApi.downloadBytes(href, onProgress)
         } else {
-            Logger.d(TAG, "  источник: прямой URL (GitHub)")
-            GitHubApi.downloadBytes(url, expectedSha = file.sha, onProgress)
+            throw Exception("Неизвестный источник файла: ${url.take(40)}")
         }
     }
 
@@ -170,5 +157,6 @@ object ScheduleRepository {
         Logger.d(TAG, "clearCache()")
         cachedKey   = ""
         cachedFiles = emptyList()
+        BrsoRepository.clearCache()
     }
 }

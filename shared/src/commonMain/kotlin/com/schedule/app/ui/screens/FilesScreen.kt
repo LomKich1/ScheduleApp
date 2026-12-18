@@ -45,7 +45,7 @@ import com.schedule.app.ui.theme.ThemePreset
 import com.schedule.app.util.currentLocalDateTime
 
 // ─── FilesScreen ──────────────────────────────────────────────────────────────
-// Шаг 2.2: реальная загрузка через FilesViewModel (Я.Диск → GitHub).
+// Шаг 2.2: реальная загрузка через FilesViewModel (Я.Диск).
 // Три состояния: Loading (скелетоны), Success (список), Error (с кнопкой retry).
 
 @Composable
@@ -281,7 +281,7 @@ private fun FilesError(message: String, onRetry: () -> Unit) {
         Spacer(Modifier.height(8.dp))
 
         Text(
-            text = "Я.Диск и GitHub недоступны.\nПроверь подключение к интернету.",
+            text = "Не удалось связаться с Я.Диском.\nПроверь подключение к интернету.",
             style = MaterialTheme.typography.bodyMedium,
             color = scheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp),

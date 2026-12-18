@@ -6,6 +6,7 @@ import com.schedule.app.data.model.ScheduleFile
 import com.schedule.app.data.parser.DocParser
 import com.schedule.app.data.parser.JsonScheduleParser
 import com.schedule.app.data.prefs.AppPrefs
+import com.schedule.app.data.repository.BrsoRepository
 import com.schedule.app.data.repository.ScheduleRepository
 import com.schedule.app.util.IsDebugBuild
 import kotlinx.coroutines.Dispatchers
@@ -51,6 +52,22 @@ class GroupPickerViewModel : ViewModel() {
         viewModelScope.launch {
             _uiState.value  = PickerUiState.Loading
             _progress.value = 0f
+
+            // БРСО: список групп приходит из API (с кешем), «байтов файла» нет.
+            if (BrsoRepository.isBrsoFile(file)) {
+                runCatching { BrsoRepository.groupNames() }
+                    .onSuccess { names ->
+                        cachedBytes     = ByteArray(0)
+                        currentFile     = file
+                        _progress.value = 1f
+                        _uiState.value  = PickerUiState.Ready(names)
+                    }
+                    .onFailure { err ->
+                        _progress.value = 0f
+                        _uiState.value  = PickerUiState.Error(err.message ?: "Не удалось получить список групп")
+                    }
+                return@launch
+            }
 
             val url = AppPrefs.yandexUrl.value
 

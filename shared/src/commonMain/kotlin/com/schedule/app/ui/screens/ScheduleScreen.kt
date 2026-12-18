@@ -701,7 +701,7 @@ private fun SchedContent(day: ScheduleDay, clockMin: Int, entranceTrigger: Any) 
     ) {
         // На "экран пар" попадают только двигаясь вперёд (выбрали группу) — назад
         // сюда не возвращаются, поэтому направление каскада всегда с правого края.
-        itemsIndexed(lessons, key = { _, lesson -> lesson.num }) { idx, lesson ->
+        itemsIndexed(lessons, key = { idx, lesson -> "${lesson.num}-$idx" }) { idx, lesson ->
             val status = liveStatuses.getOrNull(idx) ?: LessonStatus()
             CascadeEntranceItem(
                 index      = idx,

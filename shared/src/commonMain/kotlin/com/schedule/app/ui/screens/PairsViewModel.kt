@@ -7,6 +7,7 @@ import com.schedule.app.data.model.ScheduleFile
 import com.schedule.app.data.model.ScheduleParseResult
 import com.schedule.app.data.parser.DocParser
 import com.schedule.app.data.parser.JsonScheduleParser
+import com.schedule.app.data.repository.BrsoRepository
 import com.schedule.app.util.IsDebugBuild
 import com.schedule.app.util.currentMinutesSinceMidnight
 import kotlinx.coroutines.Dispatchers
@@ -79,7 +80,9 @@ class PairsViewModel : ViewModel() {
     private suspend fun parseForGroup(bytes: ByteArray, group: String, file: ScheduleFile) {
         withContext(Dispatchers.Default) {
             runCatching {
-                if (isDebugJsonFile(file)) {
+                if (BrsoRepository.isBrsoFile(file)) {
+                    BrsoRepository.groupDay(group, file)
+                } else if (isDebugJsonFile(file)) {
                     JsonScheduleParser.parseForGroup(
                         json    = bytes.decodeToString(),
                         group   = group,
@@ -93,7 +96,10 @@ class PairsViewModel : ViewModel() {
             }
                 .onSuccess { result ->
                     _uiState.value = when (result) {
-                        is ScheduleParseResult.Found      -> ScheduleUiState.Success(result.day)
+                        is ScheduleParseResult.Found      ->
+                            if (BrsoRepository.isBrsoFile(file) && result.day.lessons.isEmpty())
+                                ScheduleUiState.Error("У группы «$group» в этот день пар нет")
+                            else ScheduleUiState.Success(result.day)
                         is ScheduleParseResult.OnPractice -> ScheduleUiState.OnPractice(result.header)
                         is ScheduleParseResult.NotFound   -> ScheduleUiState.Error(
                             "Группа «$group» не найдена в файле"

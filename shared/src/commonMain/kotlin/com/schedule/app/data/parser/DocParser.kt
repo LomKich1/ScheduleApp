@@ -206,7 +206,7 @@ object DocParser {
 
     fun extractText(data: ByteArray): String {
         // Второй рубеж защиты (первый — проверка размера при скачивании в
-        // GitHubApi/YandexDiskApi). Нужен на случай, если сервер не прислал
+        // YandexDiskApi). Нужен на случай, если сервер не прислал
         // Content-Length или соврал — тут data уже в памяти, но хотя бы не
         // даём Ole2Reader раздувать её ещё сильнее на разборе.
         if (data.size > MAX_DOC_SIZE_BYTES) return ""

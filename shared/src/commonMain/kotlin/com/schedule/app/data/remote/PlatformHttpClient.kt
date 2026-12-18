@@ -15,7 +15,7 @@ import io.ktor.client.HttpClient
  * а не зашиваются в каждый actual по отдельности.
  *
  * connectTimeoutMs/requestTimeoutMs — те же значения, что раньше стояли явно
- * в OkHttpClient.Builder у GitHubApi/YandexDiskApi (12s/60s и 12s/30s
+ * в OkHttpClient.Builder у YandexDiskApi (12s/30s
  * соответственно) — при переезде на голый Ktor HttpClient() эти таймауты
  * молча потерялись (у Ktor без плагина HttpTimeout таймаутов нет вообще,
  * запрос может зависнуть навсегда).

@@ -1,5 +1,6 @@
 package com.schedule.app.data.prefs
 
+import com.schedule.app.data.model.College
 import com.schedule.app.data.repository.ScheduleRepository
 import com.schedule.app.ui.components.ScheduleMode
 import com.schedule.app.ui.components.ScheduleTogglePlacement
@@ -32,6 +33,7 @@ object AppPrefs {
     private const val KEY_LIST_ENTRANCE_ANIM = "list_entrance_anim"
     private const val KEY_DEFAULT_SCHEDULE_MODE = "default_schedule_mode"
     private const val KEY_TOGGLE_PLACEMENT = "schedule_toggle_placement"
+    private const val KEY_COLLEGE        = "college"
 
     const val DEFAULT_YANDEX_URL = "https://disk.yandex.ru/d/mjhoc7kysmQEuQ"
     const val DEFAULT_GROUP_NAME = ""   // пусто → новый пользователь сразу видит пикер
@@ -48,6 +50,10 @@ object AppPrefs {
 
     private val _themePreset = MutableStateFlow(DEFAULT_THEME)
     val themePreset: StateFlow<ThemePreset> = _themePreset.asStateFlow()
+
+    // ── Источник расписания (колледж) ─────────────────────────────────────────
+    private val _college = MutableStateFlow(College.CAMEK)
+    val college: StateFlow<College> = _college.asStateFlow()
 
     // ── Запоминание группы ────────────────────────────────────────────────────
     // rememberGroup — переключатель из настроек.
@@ -126,6 +132,8 @@ object AppPrefs {
         _groupName.value    = PrefsStorage.getString(KEY_GROUP_NAME, DEFAULT_GROUP_NAME)
         _themePreset.value  = runCatching { ThemePreset.valueOf(PrefsStorage.getString(KEY_THEME, DEFAULT_THEME.name)) }
             .getOrDefault(DEFAULT_THEME)
+        _college.value = runCatching { College.valueOf(PrefsStorage.getString(KEY_COLLEGE, College.CAMEK.name)) }
+            .getOrDefault(College.CAMEK)
         _rememberGroup.value = PrefsStorage.getBoolean(KEY_REMEMBER_GROUP, true)
         _pinnedGroup.value   = PrefsStorage.getString(KEY_PINNED_GROUP, "")
         _listEntranceAnim.value = PrefsStorage.getBoolean(KEY_LIST_ENTRANCE_ANIM, true)
@@ -163,6 +171,21 @@ object AppPrefs {
     }
 
     // ── Новые функции для работы с группой через GroupPicker ──────────────────
+
+    /**
+     * Меняет источник расписания. Названия групп у разных колледжей не
+     * пересекаются, поэтому сохранённая/запомненная группа сбрасывается.
+     */
+    fun setCollege(college: College) {
+        if (_college.value == college) return
+        PrefsStorage.putString(KEY_COLLEGE, college.name)
+        PrefsStorage.putString(KEY_GROUP_NAME, "")
+        PrefsStorage.putString(KEY_PINNED_GROUP, "")
+        _groupName.value = ""
+        _pinnedGroup.value = ""
+        ScheduleRepository.clearCache()
+        _college.value = college
+    }
 
     /** Включает / выключает запоминание группы. */
     fun setRememberGroup(enabled: Boolean) {

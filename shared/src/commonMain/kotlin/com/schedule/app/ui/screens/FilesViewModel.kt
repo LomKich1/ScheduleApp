@@ -2,6 +2,7 @@ package com.schedule.app.ui.screens
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.schedule.app.data.model.College
 import com.schedule.app.data.model.ScheduleFile
 import com.schedule.app.data.prefs.AppPrefs
 import com.schedule.app.data.repository.ScheduleRepository
@@ -34,23 +35,23 @@ class FilesViewModel : ViewModel() {
 
     init {
         viewModelScope.launch {
-            combine(AppPrefs.yandexUrl, AppPrefs.refreshTick) { url, _ -> url }
-                .collectIndexed { index, url ->
-                    loadFiles(url, forceRefresh = index > 0)
+            combine(AppPrefs.yandexUrl, AppPrefs.refreshTick, AppPrefs.college) { url, _, college -> url to college }
+                .collectIndexed { index, source ->
+                    loadFiles(source.first, source.second, forceRefresh = index > 0)
                 }
         }
     }
 
     fun refresh() {
         viewModelScope.launch {
-            loadFiles(AppPrefs.yandexUrl.value, forceRefresh = true)
+            loadFiles(AppPrefs.yandexUrl.value, AppPrefs.college.value, forceRefresh = true)
         }
     }
 
-    private suspend fun loadFiles(url: String, forceRefresh: Boolean) {
+    private suspend fun loadFiles(url: String, college: College, forceRefresh: Boolean) {
         _uiState.value = FilesUiState.Loading
         runCatching {
-            ScheduleRepository.getFiles(url, forceRefresh)
+            ScheduleRepository.getFiles(url, forceRefresh, college)
         }.onSuccess { files ->
             _uiState.value = FilesUiState.Success(
                 files  = files,

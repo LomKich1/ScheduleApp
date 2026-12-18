@@ -12,7 +12,7 @@ import com.schedule.app.util.scheduleFileFromName
 //
 // Подключается к общему потоку данных в двух точках ScheduleRepository:
 // getFiles() подмешивает injectedFile в список (чтобы он был виден на
-// FilesScreen наравне с настоящими файлами с Я.Диска/GitHub), downloadFile()
+// FilesScreen наравне с настоящими файлами с Я.Диска), downloadFile()
 // отдаёт injectedBytes напрямую по префиксу URL, без единого сетевого вызова.
 
 object DebugFileStore {
