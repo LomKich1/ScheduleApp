@@ -31,10 +31,15 @@ object ScheduleRepository {
         college: College = College.CAMEK,
     ): List<ScheduleFile> = withContext(Dispatchers.Default) {
 
-        // БРСО: дни считаются по календарю, в сеть не ходим (см. BrsoRepository).
+        // БРСО и ПГУТИ: дни считаются по календарю, в сеть не ходим (см. BrsoRepository,
+        // PsutiRepository).
         if (college == College.SSEU) {
             lastSource = "БРСО"
             return@withContext withDebugFile(BrsoRepository.days())
+        }
+        if (college == College.PSUTI) {
+            lastSource = "ПГУТИ"
+            return@withContext withDebugFile(PsutiRepository.days())
         }
 
         Logger.d(TAG, "getFiles() publicKey='$publicKey' forceRefresh=$forceRefresh")
@@ -106,7 +111,7 @@ object ScheduleRepository {
     ): ByteArray = withContext(Dispatchers.Default) {
         // День БРСО — не файл: данные запрашиваются по группе/преподавателю
         // (см. BrsoRepository), тут качать нечего.
-        if (BrsoRepository.isBrsoFile(file)) {
+        if (BrsoRepository.isBrsoFile(file) || PsutiRepository.isPsutiFile(file)) {
             onProgress(1f)
             return@withContext ByteArray(0)
         }
@@ -158,5 +163,7 @@ object ScheduleRepository {
         cachedKey   = ""
         cachedFiles = emptyList()
         BrsoRepository.clearCache()
+        PsutiRepository.clearCache()
+        BellsRepository.clearCache()
     }
 }

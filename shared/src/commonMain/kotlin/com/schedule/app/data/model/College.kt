@@ -10,4 +10,7 @@ enum class College(val title: String, val subtitle: String) {
 
     /** СГЭУ, портал БРСО (brso.sseu.ru): публичный JSON API. */
     SSEU("СГЭУ", "Портал БРСО · brso.sseu.ru"),
+
+    /** ПГУТИ, Колледж связи (lk.ks.psuti.ru): сайт без API, расписание разбирается из HTML. */
+    PSUTI("ПГУТИ", "Колледж связи · lk.ks.psuti.ru"),
 }

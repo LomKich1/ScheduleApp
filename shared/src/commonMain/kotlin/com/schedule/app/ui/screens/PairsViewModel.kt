@@ -8,6 +8,7 @@ import com.schedule.app.data.model.ScheduleParseResult
 import com.schedule.app.data.parser.DocParser
 import com.schedule.app.data.parser.JsonScheduleParser
 import com.schedule.app.data.repository.BrsoRepository
+import com.schedule.app.data.repository.PsutiRepository
 import com.schedule.app.util.IsDebugBuild
 import com.schedule.app.util.currentMinutesSinceMidnight
 import kotlinx.coroutines.Dispatchers
@@ -82,6 +83,8 @@ class PairsViewModel : ViewModel() {
             runCatching {
                 if (BrsoRepository.isBrsoFile(file)) {
                     BrsoRepository.groupDay(group, file)
+                } else if (PsutiRepository.isPsutiFile(file)) {
+                    PsutiRepository.groupDay(group, file)
                 } else if (isDebugJsonFile(file)) {
                     JsonScheduleParser.parseForGroup(
                         json    = bytes.decodeToString(),
@@ -97,7 +100,7 @@ class PairsViewModel : ViewModel() {
                 .onSuccess { result ->
                     _uiState.value = when (result) {
                         is ScheduleParseResult.Found      ->
-                            if (BrsoRepository.isBrsoFile(file) && result.day.lessons.isEmpty())
+                            if ((BrsoRepository.isBrsoFile(file) || PsutiRepository.isPsutiFile(file)) && result.day.lessons.isEmpty())
                                 ScheduleUiState.Error("У группы «$group» в этот день пар нет")
                             else ScheduleUiState.Success(result.day)
                         is ScheduleParseResult.OnPractice -> ScheduleUiState.OnPractice(result.header)

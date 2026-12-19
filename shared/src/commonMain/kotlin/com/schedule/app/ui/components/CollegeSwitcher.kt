@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.SettingsInputAntenna
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -159,6 +160,7 @@ private object FastOutExtraSlowInEasing : Easing {
 fun College.icon(): ImageVector = when (this) {
     College.CAMEK -> CamekIcon
     College.SSEU -> Icons.Outlined.School   // временно, пока нет логотипа СГЭУ
+    College.PSUTI -> Icons.Outlined.SettingsInputAntenna   // временно, пока нет логотипа ПГУТИ
 }
 
 @Stable

@@ -10,6 +10,7 @@ import com.schedule.app.data.model.TeacherParseResult
 import com.schedule.app.data.remote.BrsoApi
 import com.schedule.app.util.Logger
 import com.schedule.app.util.currentLocalDateTime
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.datetime.Clock
@@ -36,6 +37,10 @@ object BrsoRepository {
     private const val LIST_TTL_MS = 6 * 60 * 60 * 1000L
     private const val SCHEDULE_TTL_MS = 5 * 60 * 1000L
 
+    /** Сколько групп опрашиваем ради времени звонков (см. observedBells). */
+    private const val BELLS_MAX_PROBES = 10
+    private const val BELLS_MIN_GROUPS = 3
+
     /** typesEducation колледжа в списке групп сайта. */
     private const val COLLEGE_TYPE = "SPO"
 
@@ -45,7 +50,7 @@ object BrsoRepository {
     private val ROMAN = listOf("I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X")
 
     // Время пар из ответа API; таблица нужна только для «окон», где пары нет.
-    private val SLOTS = mapOf(
+    val SLOTS = mapOf(
         1 to ("08:30" to "10:05"),
         2 to ("10:15" to "11:50"),
         3 to ("12:20" to "13:55"),
@@ -140,23 +145,82 @@ object BrsoRepository {
     private val scheduleMutex = Mutex()
     private val scheduleCache = mutableMapOf<String, Cached>()
 
-    private suspend fun lessonsFor(kind: String, id: Long, date: LocalDate): List<BrsoApi.Lesson> =
+    /** Окно из двух недель для группы/преподавателя (из кеша или с сайта). */
+    private suspend fun windowFor(kind: String, id: Long, date: LocalDate): Cached =
         scheduleMutex.withLock {
             val key = "$kind:$id"
             val monday = mondayOf(date)
             val cached = scheduleCache[key]
             if (cached != null && nowMs() - cached.at < SCHEDULE_TTL_MS && monday in cached.coveredMondays) {
                 Logger.d(TAG, "расписание $key → из кеша")
-                return@withLock cached.byDate[date.toString()].orEmpty()
+                return@withLock cached
             }
             val all = if (kind == "g") BrsoApi.groupSchedule(id, date) else BrsoApi.teacherSchedule(id, date)
-            scheduleCache[key] = Cached(
+            val fresh = Cached(
                 at = nowMs(),
                 byDate = all.groupBy { it.date },
                 coveredMondays = setOf(monday, monday.plus(7, DateTimeUnit.DAY)),
             )
-            all.filter { it.date == date.toString() }
+            scheduleCache[key] = fresh
+            fresh
         }
+
+    private suspend fun lessonsFor(kind: String, id: Long, date: LocalDate): List<BrsoApi.Lesson> =
+        windowFor(kind, id, date).byDate[date.toString()].orEmpty()
+
+    // ── Звонки ──────────────────────────────────────────────────────────────
+    // Отдельного эндпоинта со звонками у БРСО нет, но каждая пара в ответе несёт
+    // lessonNumber.timeStart/timeEnd — то есть реальное время звонка. Берём
+    // расписание нескольких групп и для каждой пары «день недели + номер» выбираем
+    // время, которое встретилось чаще всего — разовые пары вне сетки (зачёты,
+    // консультации) не портят картину. Группы идут равномерным шагом по списку и
+    // берутся, пока не наберётся хотя бы [BELLS_MIN_GROUPS] с парами: часть групп
+    // (заочные, аспиранты) на неделе пуста, и один-два запроса могут вернуть ничего.
+
+    /** День недели (ISO, 1..7) → номер пары → (начало, конец). */
+    suspend fun observedBells(): Map<Int, Map<Int, Pair<String, String>>> {
+        val all = ensureGroups()
+        if (all.isEmpty()) return emptyMap()
+        val today = currentLocalDateTime().date
+        // Равномерно по списку, чтобы не упереться в подряд идущие пустые группы.
+        val step = maxOf(1, all.size / BELLS_MAX_PROBES)
+        val candidates = (all.indices step step).map { all[it] }.take(BELLS_MAX_PROBES)
+
+        val lessons = mutableListOf<BrsoApi.Lesson>()
+        var probed = 0
+        var withLessons = 0
+        for (g in candidates) {
+            probed++
+            val got = try {
+                windowFor("g", g.id, today).byDate.values.flatten()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Logger.d(TAG, "звонки: группа ${g.name} не загрузилась — ${e.message}")
+                emptyList()
+            }
+            if (got.isNotEmpty()) {
+                lessons += got
+                withLessons++
+            }
+            if (withLessons >= BELLS_MIN_GROUPS) break
+        }
+        if (lessons.isEmpty()) throw Exception("БРСО: не удалось получить время звонков")
+
+        val votes = mutableMapOf<Pair<Int, Int>, MutableMap<Pair<String, String>, Int>>()
+        for (l in lessons) {
+            if (l.timeStart.isBlank() || l.timeEnd.isBlank()) continue
+            val day = runCatching { LocalDate.parse(l.date).dayOfWeek.ordinal + 1 }.getOrNull() ?: continue
+            val bucket = votes.getOrPut(day to l.num) { mutableMapOf() }
+            val time = l.timeStart to l.timeEnd
+            bucket[time] = (bucket[time] ?: 0) + 1
+        }
+        Logger.d(TAG, "звонки: ${lessons.size} пар, групп с парами $withLessons из $probed, ${votes.size} слотов")
+
+        return votes.entries
+            .groupBy({ it.key.first }, { it.key.second to it.value.maxBy { e -> e.value }.key })
+            .mapValues { (_, pairs) -> pairs.toMap() }
+    }
 
     // ── Группа → день ───────────────────────────────────────────────────────
 

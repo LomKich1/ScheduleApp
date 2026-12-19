@@ -33,6 +33,11 @@ import org.jetbrains.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.schedule.app.data.prefs.AppPrefs
+import com.schedule.app.data.model.BellSlot
+import com.schedule.app.data.model.BellVariant
+import com.schedule.app.data.model.BellsTable
+import com.schedule.app.data.model.bellMinutes
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.schedule.app.ui.components.CascadeEdge
 import com.schedule.app.ui.components.CascadeEntranceItem
 import com.schedule.app.ui.components.GroupedListGap
@@ -55,77 +60,30 @@ import com.schedule.app.ui.theme.AppRadius
 // ══════════════════════════════════════════════════════════════════════════════
 //  BellsScreen — живое расписание звонков
 //
-//  Три варианта расписания (ПН / ВТ–ПТ / СБ), переключаемые табами.
-//  Автоматически открывается нужный день. Тик каждые 30 с обновляет
+//  Варианты расписания (у СаМеК «Пн» и «Вт–Сб», у остальных колледжей — как
+//  на их сайте, например «Пн–Пт» и «Сб») переключаются табами; набор берётся
+//  из BellsViewModel. Автоматически открывается вариант текущего дня. Тик каждые 30 с обновляет
 //  статус текущей/следующей пары без пересоздания экрана.
 // ══════════════════════════════════════════════════════════════════════════════
-
-// ─── Типы расписания ─────────────────────────────────────────────────────────
-
-enum class BellDayType(val label: String) {
-    MON("Пн"),
-    TUE_SAT("Вт–Сб"),
-}
-
-// ─── Модель одной пары ────────────────────────────────────────────────────────
-//
-//  start1 / end1  — первая полупара (или единственная)
-//  start2 / end2  — вторая полупара после перемены (null на субботе и парах IV–VI)
-
-private data class BellPeriod(
-    val roman: String,
-    val start1: String,
-    val end1: String,
-    val start2: String? = null,
-    val end2: String? = null,
-) {
-    val totalStart: String get() = start1
-    val totalEnd: String   get() = end2 ?: end1
-    val hasBreak: Boolean  get() = start2 != null
-    val durationMin: Int   get() = toMin(totalEnd) - toMin(totalStart)
-    val breakMin: Int?     get() = if (start2 != null) toMin(start2) - toMin(end1) else null
-}
-
-// ─── Данные звонков ───────────────────────────────────────────────────────────
-// Идентичны BELLS_MON / BELLS_TUE в DocParser.kt
-
-private val BELLS_MON = listOf(
-    BellPeriod("I",   "09:00", "09:45", "09:50", "10:35"),
-    BellPeriod("II",  "10:45", "11:30", "11:35", "12:20"),
-    BellPeriod("III", "12:40", "13:25", "13:30", "14:15"),
-    BellPeriod("IV",  "14:25", "15:10", "15:15", "16:00"),
-    BellPeriod("V",   "16:10", "16:55", "17:00", "17:45"),
-    BellPeriod("VI",  "17:55", "18:40", "18:45", "19:30"),
-)
-private val BELLS_TUE = listOf(
-    BellPeriod("I",   "08:30", "09:15", "09:20", "10:05"),
-    BellPeriod("II",  "10:15", "11:00", "11:05", "11:50"),
-    BellPeriod("III", "12:10", "12:55", "13:00", "13:45"),
-    BellPeriod("IV",  "13:55", "14:40", "14:45", "15:30"),
-    BellPeriod("V",   "15:40", "16:25", "16:30", "17:15"),
-    BellPeriod("VI",  "17:25", "18:10", "18:15", "19:00"),
-)
-
-private fun bellsFor(type: BellDayType) = when (type) {
-    BellDayType.MON     -> BELLS_MON
-    BellDayType.TUE_SAT -> BELLS_TUE
-}
-
-private fun dayTypeFor(dayOfWeek: Int): BellDayType = when (dayOfWeek) {
-    1    -> BellDayType.MON // ISO-8601 Monday
-    else -> BellDayType.TUE_SAT
-}
-
-private fun toMin(t: String): Int {
-    val parts = t.split(':')
-    return (parts.getOrNull(0)?.toIntOrNull() ?: 0) * 60 +
-           (parts.getOrNull(1)?.toIntOrNull() ?: 0)
-}
 
 // ─── BellsScreen ─────────────────────────────────────────────────────────────
 
 @Composable
-fun BellsScreen(entranceTrigger: Int = 0) {
+fun BellsScreen(
+    entranceTrigger: Int = 0,
+    vm: BellsViewModel = viewModel { BellsViewModel() },
+) {
+    val table by vm.table.collectAsState()
+    val syncing by vm.syncing.collectAsState()
+    BellsContent(table = table, syncing = syncing, entranceTrigger = entranceTrigger)
+}
+
+@Composable
+private fun BellsContent(
+    table: BellsTable,
+    syncing: Boolean,
+    entranceTrigger: Int,
+) {
     val c = LocalAppColors.current
 
     // Живой тик каждые 30 с — обновляет текущее время и статус пары
@@ -137,17 +95,19 @@ fun BellsScreen(entranceTrigger: Int = 0) {
         }
     }
 
-    val now       = remember(tick) { currentLocalDateTime() }
-    val nowMin    = now.hour * 60 + now.minute
-    val todayType = dayTypeFor(now.dayOfWeek.ordinal + 1)
-    val timeStr   = remember(tick) {
+    val now          = remember(tick) { currentLocalDateTime() }
+    val nowMin       = now.hour * 60 + now.minute
+    val todayIso     = now.dayOfWeek.ordinal + 1            // ISO-8601: пн = 1
+    val todayVariant = table.variantFor(todayIso)
+    val timeStr      = remember(tick) {
         "${now.hour.toString().padStart(2, '0')}:${now.minute.toString().padStart(2, '0')}"
     }
 
-    var selectedType by remember { mutableStateOf(todayType) }
-    // При изменении реального дня (перевалило за полночь) обновляем todayType,
-    // но не сбрасываем выбор пользователя
-    LaunchedEffect(todayType) { /* подписка нужна только для пересчёта */ }
+    // Выбор пользователя храним по подписи, а не по объекту: после синхронизации
+    // таблица пересоздаётся, и выбранный таб не должен «слетать». Пока ничего не
+    // выбрано (или такого варианта больше нет) — показываем вариант сегодняшнего дня.
+    var selectedLabel by remember { mutableStateOf<String?>(null) }
+    val selected = table.variants.firstOrNull { it.label == selectedLabel } ?: todayVariant
 
     Column(
         modifier = Modifier
@@ -163,26 +123,46 @@ fun BellsScreen(entranceTrigger: Int = 0) {
 
         Spacer(Modifier.height(14.dp))
 
-        // ── Переключатель день/тип ─────────────────────────────────────────
-        BellDayTabs(
-            selected  = selectedType,
-            todayType = todayType,
-            onSelect  = { selectedType = it },
-        )
+        // ── Переключатель вариантов (если он у колледжа один — прячем) ─────
+        if (table.variants.size > 1) {
+            BellDayTabs(
+                variants     = table.variants,
+                selected     = selected,
+                todayVariant = todayVariant,
+                onSelect     = { selectedLabel = it.label },
+            )
+            Spacer(Modifier.height(12.dp))
+        }
 
-        Spacer(Modifier.height(12.dp))
-
-        // ── Метка секции ──────────────────────────────────────────────────
-        Text(
-            text = "Пары и перемены",
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-        )
+        // ── Метка секции + откуда взято время ─────────────────────────────
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Пары и перемены",
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f),
+            )
+            val sourceNote = when {
+                syncing      -> "обновляю…"
+                table.synced -> "с сайта колледжа"
+                else         -> ""
+            }
+            if (sourceNote.isNotEmpty()) {
+                Text(
+                    text = sourceNote,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
 
         // ── Список пар ────────────────────────────────────────────────────
-        val periods    = bellsFor(selectedType)
-        val isLiveDay  = selectedType == todayType
+        val periods = selected.slots
         val entranceEnabled by AppPrefs.listEntranceAnim.collectAsState()
 
         LazyColumn(
@@ -198,19 +178,23 @@ fun BellsScreen(entranceTrigger: Int = 0) {
                 ) {
                     StaggeredSwapItem(
                         index       = index,
-                        targetState = selectedType,
+                        targetState = selected,
                         enabled     = entranceEnabled,
-                    ) { dayType ->
-                        val period = bellsFor(dayType)[index]
-                        val isLive = dayType == todayType
-                        val isNow  = isLive && nowMin in toMin(period.totalStart)..toMin(period.totalEnd)
-                        val isNext = isLive && !isNow && toMin(period.totalStart) - nowMin in 1..30
-                        BellCard(
-                            period = period,
-                            isNow = isNow,
-                            isNext = isNext,
-                            shape = groupedListShape(index, periods.size),
-                        )
+                    ) { variant ->
+                        // При перелистывании между вариантами разной длины (6 и 7 пар)
+                        // в уходящем варианте такого индекса может не быть.
+                        val period = variant.slots.getOrNull(index)
+                        if (period != null) {
+                            val isLive = variant.label == todayVariant.label
+                            val isNow  = isLive && nowMin in bellMinutes(period.totalStart)..bellMinutes(period.totalEnd)
+                            val isNext = isLive && !isNow && bellMinutes(period.totalStart) - nowMin in 1..30
+                            BellCard(
+                                period = period,
+                                isNow = isNow,
+                                isNext = isNext,
+                                shape = groupedListShape(index, periods.size),
+                            )
+                        }
                     }
                 }
             }
@@ -237,27 +221,27 @@ private fun LiveTimeLine(timeStr: String) {
 }
 
 // ─── Переключатель расписания (Material 3 SegmentedButton) ───────────────────
-// Сегодняшний день помечается точкой "•" в подписи, даже когда он не выбран.
+// Вариант сегодняшнего дня помечается точкой "•" в подписи, даже когда он не выбран.
 
 @Composable
 private fun BellDayTabs(
-    selected: BellDayType,
-    todayType: BellDayType,
-    onSelect: (BellDayType) -> Unit,
+    variants: List<BellVariant>,
+    selected: BellVariant,
+    todayVariant: BellVariant,
+    onSelect: (BellVariant) -> Unit,
 ) {
-    val types = BellDayType.values()
     SingleChoiceSegmentedButtonRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp),
     ) {
-        types.forEachIndexed { index, type ->
+        variants.forEachIndexed { index, variant ->
             SegmentedButton(
-                selected = type == selected,
-                onClick = { onSelect(type) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = types.size),
+                selected = variant.label == selected.label,
+                onClick = { onSelect(variant) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = variants.size),
             ) {
-                Text(if (type == todayType) "${type.label} •" else type.label)
+                Text(if (variant.label == todayVariant.label) "${variant.label} •" else variant.label)
             }
         }
     }
@@ -267,7 +251,7 @@ private fun BellDayTabs(
 
 @Composable
 private fun BellCard(
-    period: BellPeriod,
+    period: BellSlot,
     isNow: Boolean,
     isNext: Boolean,
     shape: Shape,
@@ -378,8 +362,12 @@ private fun BellCard(
 
 @Preview
 @Composable
-private fun PreviewBellsDark() = AppTheme(ThemePreset.DARK) { BellsScreen() }
+private fun PreviewBellsDark() = AppTheme(ThemePreset.DARK) {
+    BellsContent(table = BellsTable.camek(), syncing = false, entranceTrigger = 0)
+}
 
 @Preview
 @Composable
-private fun PreviewBellsAmoled() = AppTheme(ThemePreset.AMOLED) { BellsScreen() }
+private fun PreviewBellsAmoled() = AppTheme(ThemePreset.AMOLED) {
+    BellsContent(table = BellsTable.camek(), syncing = false, entranceTrigger = 0)
+}
