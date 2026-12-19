@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Icon
 import com.schedule.app.ui.components.CenteredLoading
+import com.schedule.app.ui.components.ScheduleEmptyState
 import com.schedule.app.ui.components.ScheduleErrorState
 import com.schedule.app.ui.components.PairTimeRow
 import com.schedule.app.ui.components.LessonStatusBadge
@@ -392,6 +393,7 @@ private fun TeacherPairsOverlay(
                         clockMin        = clockMin,
                         entranceTrigger = transitionSeq,
                     )
+                    is TeacherScheduleUiState.NoLessons -> ScheduleEmptyState(title = "Пар нет", message = state.message)
                     is TeacherScheduleUiState.Error   -> TeacherSchedError(message = state.message, onRetry = vm::retry)
                 }
             }

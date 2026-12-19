@@ -28,6 +28,8 @@ sealed interface ScheduleUiState {
     data object  Loading                       : ScheduleUiState
     data class   Success(val day: ScheduleDay) : ScheduleUiState
     data class   OnPractice(val headerText: String) : ScheduleUiState
+    /** Группа найдена, но в этот день у неё нет пар — не ошибка, повторять нечего. */
+    data class   NoLessons(val message: String) : ScheduleUiState
     data class   Error(val message: String)    : ScheduleUiState
 }
 
@@ -100,8 +102,8 @@ class PairsViewModel : ViewModel() {
                 .onSuccess { result ->
                     _uiState.value = when (result) {
                         is ScheduleParseResult.Found      ->
-                            if ((BrsoRepository.isBrsoFile(file) || PsutiRepository.isPsutiFile(file)) && result.day.lessons.isEmpty())
-                                ScheduleUiState.Error("У группы «$group» в этот день пар нет")
+                            if (result.day.lessons.isEmpty())
+                                ScheduleUiState.NoLessons("У группы «$group» в этот день занятий нет")
                             else ScheduleUiState.Success(result.day)
                         is ScheduleParseResult.OnPractice -> ScheduleUiState.OnPractice(result.header)
                         is ScheduleParseResult.NotFound   -> ScheduleUiState.Error(

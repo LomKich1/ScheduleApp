@@ -75,9 +75,12 @@ data class BellsTable(
             BellsTable(variants, synced)
         }.getOrNull()
 
-        /** Встроенные звонки СаМеК (45 + перемена + 45), единый источник — [Bells]. */
+        /**
+         * Встроенные звонки СаМеК, единый источник — [Bells]. Пара показывается целиком
+         * («с … до …»), без деления на 45 + перемена + 45 — как и у остальных колледжей.
+         */
         fun camek(): BellsTable {
-            fun List<BellPeriod>.toSlots() = map { BellSlot(it.num, it.start, it.end, it.breakStart, it.breakEnd) }
+            fun List<BellPeriod>.toSlots() = map { BellSlot(it.num, it.start, it.breakEnd ?: it.end) }
             return BellsTable(
                 listOf(
                     BellVariant("Пн", setOf(1), Bells.MON.toSlots()),

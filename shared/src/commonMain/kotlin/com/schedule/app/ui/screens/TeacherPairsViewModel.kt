@@ -26,6 +26,8 @@ import kotlinx.coroutines.withContext
 sealed interface TeacherScheduleUiState {
     data object Loading                        : TeacherScheduleUiState
     data class  Success(val day: TeacherDay)   : TeacherScheduleUiState
+    /** У преподавателя в этот день нет пар — не ошибка, повторять нечего. */
+    data class  NoLessons(val message: String) : TeacherScheduleUiState
     data class  Error(val message: String)     : TeacherScheduleUiState
 }
 
@@ -91,8 +93,8 @@ class TeacherPairsViewModel : ViewModel() {
                 .onSuccess { result ->
                     _uiState.value = when (result) {
                         is TeacherParseResult.Found    -> TeacherScheduleUiState.Success(result.day)
-                        is TeacherParseResult.NotFound -> TeacherScheduleUiState.Error(
-                            "У «$teacher» в этот день пар не нашлось"
+                        is TeacherParseResult.NotFound -> TeacherScheduleUiState.NoLessons(
+                            "У «$teacher» в этот день занятий нет"
                         )
                     }
                 }

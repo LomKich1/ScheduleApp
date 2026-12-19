@@ -105,14 +105,9 @@ fun FilesScreen(
         // Шапка ("Расписание" + значок колледжа + кнопка настроек) переехала
         // на уровень AppScaffold в единый AppHeader — общий для Files/Bells,
         // с flip-переходом названия при переключении вкладок. Тут её больше
-        // нет, поэтому сразу небольшой отступ и дата.
+        // нет; дата и подпись секции убраны — остаётся только список, поэтому
+        // тут просто небольшой отступ.
         Spacer(Modifier.height(14.dp))
-
-        TodayDateLine()
-
-        Spacer(Modifier.height(14.dp))
-
-        SectionLabel()
 
         val pullState = rememberPullToRefreshState()
 
@@ -146,52 +141,6 @@ fun FilesScreen(
             }
         }
     }
-}
-
-// ─── Строка "сегодня" ─────────────────────────────────────────────────────────
-// Раньше тут была большая декоративная плашка "РАСПИСАНИЕ" — убрали (см. историю
-// правок), но пустое место осталось. Вместо чистой декорации — что-то реально
-// полезное: текущая дата, которая и заполняет место, и несёт смысл.
-
-@Composable
-private fun TodayDateLine() {
-    val today = remember { formatTodayRu() }
-    Text(
-        text = today,
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp),
-    )
-}
-
-private val WEEKDAYS_RU = listOf(
-    "воскресенье", "понедельник", "вторник", "среда", "четверг", "пятница", "суббота",
-)
-
-private val MONTHS_RU_GENITIVE = listOf(
-    "января", "февраля", "марта", "апреля", "мая", "июня",
-    "июля", "августа", "сентября", "октября", "ноября", "декабря",
-)
-
-private fun formatTodayRu(): String {
-    val now      = currentLocalDateTime()
-    val dayName  = WEEKDAYS_RU[(now.dayOfWeek.ordinal + 1) % 7]
-        .replaceFirstChar { it.uppercaseChar() }
-    val day      = now.dayOfMonth
-    val month    = MONTHS_RU_GENITIVE[now.monthNumber - 1]
-    return "Сегодня — $dayName, $day $month"
-}
-
-// ─── Метка секции ─────────────────────────────────────────────────────────────
-
-@Composable
-private fun SectionLabel() {
-    Text(
-        text = "Файлы расписания",
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-    )
 }
 
 // ─── Состояние: список ────────────────────────────────────────────────────────

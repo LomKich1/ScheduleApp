@@ -74,14 +74,12 @@ fun BellsScreen(
     vm: BellsViewModel = viewModel { BellsViewModel() },
 ) {
     val table by vm.table.collectAsState()
-    val syncing by vm.syncing.collectAsState()
-    BellsContent(table = table, syncing = syncing, entranceTrigger = entranceTrigger)
+    BellsContent(table = table, entranceTrigger = entranceTrigger)
 }
 
 @Composable
 private fun BellsContent(
     table: BellsTable,
-    syncing: Boolean,
     entranceTrigger: Int,
 ) {
     val c = LocalAppColors.current
@@ -99,9 +97,6 @@ private fun BellsContent(
     val nowMin       = now.hour * 60 + now.minute
     val todayIso     = now.dayOfWeek.ordinal + 1            // ISO-8601: пн = 1
     val todayVariant = table.variantFor(todayIso)
-    val timeStr      = remember(tick) {
-        "${now.hour.toString().padStart(2, '0')}:${now.minute.toString().padStart(2, '0')}"
-    }
 
     // Выбор пользователя храним по подписи, а не по объекту: после синхронизации
     // таблица пересоздаётся, и выбранный таб не должен «слетать». Пока ничего не
@@ -114,13 +109,8 @@ private fun BellsContent(
             .fillMaxSize()
             .background(c.bg),
     ) {
-        // Шапка ("Расписание звонков") переехала на уровень AppScaffold в
-        // единый AppHeader (заголовок теперь просто "Звонки", с
-        // flip-переходом при переключении вкладок). Живое время раньше было
-        // подписью под тем заголовком — теперь просто отдельная строка тут,
-        // тем же приёмом, что и TodayDateLine на главном экране.
-        LiveTimeLine(timeStr = timeStr)
-
+        // Шапка переехала на уровень AppScaffold (единый AppHeader), а строка с
+        // текущим временем и подписи секции убраны — остаются только табы и карточки.
         Spacer(Modifier.height(14.dp))
 
         // ── Переключатель вариантов (если он у колледжа один — прячем) ─────
@@ -132,33 +122,6 @@ private fun BellsContent(
                 onSelect     = { selectedLabel = it.label },
             )
             Spacer(Modifier.height(12.dp))
-        }
-
-        // ── Метка секции + откуда взято время ─────────────────────────────
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Пары и перемены",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f),
-            )
-            val sourceNote = when {
-                syncing      -> "обновляю…"
-                table.synced -> "с сайта колледжа"
-                else         -> ""
-            }
-            if (sourceNote.isNotEmpty()) {
-                Text(
-                    text = sourceNote,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
 
         // ── Список пар ────────────────────────────────────────────────────
@@ -203,21 +166,6 @@ private fun BellsContent(
             item { Spacer(Modifier.height(12.dp)) }
         }
     }
-}
-
-// ─── Живое время ──────────────────────────────────────────────────────────────
-// Раньше было подписью под заголовком BellsHeader — теперь заголовка тут
-// больше нет (он один общий, в AppHeader), а время осталось отдельной
-// строкой, тем же стилем, что и TodayDateLine на главном экране.
-
-@Composable
-private fun LiveTimeLine(timeStr: String) {
-    Text(
-        text = "сейчас $timeStr",
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp),
-    )
 }
 
 // ─── Переключатель расписания (Material 3 SegmentedButton) ───────────────────
@@ -363,11 +311,11 @@ private fun BellCard(
 @Preview
 @Composable
 private fun PreviewBellsDark() = AppTheme(ThemePreset.DARK) {
-    BellsContent(table = BellsTable.camek(), syncing = false, entranceTrigger = 0)
+    BellsContent(table = BellsTable.camek(), entranceTrigger = 0)
 }
 
 @Preview
 @Composable
 private fun PreviewBellsAmoled() = AppTheme(ThemePreset.AMOLED) {
-    BellsContent(table = BellsTable.camek(), syncing = false, entranceTrigger = 0)
+    BellsContent(table = BellsTable.camek(), entranceTrigger = 0)
 }

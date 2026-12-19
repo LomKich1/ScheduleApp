@@ -23,20 +23,12 @@ class BellsViewModel : ViewModel() {
     private val _table = MutableStateFlow(BellsRepository.cached(AppPrefs.college.value))
     val table: StateFlow<BellsTable> = _table.asStateFlow()
 
-    private val _syncing = MutableStateFlow(false)
-    val syncing: StateFlow<Boolean> = _syncing.asStateFlow()
-
     init {
         viewModelScope.launch {
             combine(AppPrefs.college, AppPrefs.refreshTick) { college, _ -> college }
                 .collectLatest { college ->
                     _table.value = BellsRepository.cached(college)
-                    _syncing.value = true
-                    try {
-                        BellsRepository.sync(college)?.let { _table.value = it }
-                    } finally {
-                        _syncing.value = false
-                    }
+                    BellsRepository.sync(college)?.let { _table.value = it }
                 }
         }
     }
