@@ -31,7 +31,6 @@ import androidx.compose.material3.Icon
 import com.schedule.app.ui.components.CenteredLoading
 import com.schedule.app.ui.components.ScheduleEmptyState
 import com.schedule.app.ui.components.ScheduleErrorState
-import com.schedule.app.ui.components.PairTimeRow
 import com.schedule.app.ui.components.LessonStatusBadge
 import com.schedule.app.ui.components.ScheduleSectionHeader
 import androidx.compose.material3.Surface
@@ -757,7 +756,7 @@ private fun PairCard(lesson: LessonEntry, status: LessonStatus, shape: Shape) {
                 )
                 if (lesson.timeStart.isNotEmpty()) {
                     Text(
-                        text = "${lesson.timeStart}–${lesson.timeEnd}",
+                        text = "${lesson.timeStart}–${lesson.breakEnd ?: lesson.timeEnd}",
                         style = MaterialTheme.typography.labelMedium,
                         color = subColor,
                     )
@@ -799,11 +798,13 @@ private fun PairCard(lesson: LessonEntry, status: LessonStatus, shape: Shape) {
                     modifier = Modifier.padding(start = 44.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
+                    // Время пары целиком, без деления на половины и перемену.
                     if (lesson.timeStart.isNotEmpty()) {
-                        PairTimeRow(time = "${lesson.timeStart}–${lesson.timeEnd}", tag = "ПАРА", muted = false, contentColor = contentColor)
-                    }
-                    if (lesson.breakStart != null && lesson.breakEnd != null) {
-                        PairTimeRow(time = "${lesson.breakStart}–${lesson.breakEnd}", tag = "ПЕРЕМ", muted = true, contentColor = contentColor)
+                        Text(
+                            text = "${lesson.timeStart}–${lesson.breakEnd ?: lesson.timeEnd}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = contentColor,
+                        )
                     }
                     val detailParts = listOfNotNull(lesson.teacher, lesson.room)
                     if (detailParts.isNotEmpty()) {

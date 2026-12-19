@@ -60,33 +60,7 @@ fun LessonStatusBadge(isNow: Boolean) {
     }
 }
 
-/** Строка времени: «09:00–10:30» + чип «ПАРА» / «ПЕРЕМ». */
-@Composable
-fun PairTimeRow(time: String, tag: String, muted: Boolean, contentColor: androidx.compose.ui.graphics.Color) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            text = time,
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (muted) contentColor.copy(alpha = 0.65f) else contentColor,
-        )
-        Surface(
-            shape = MaterialTheme.shapes.extraSmall,
-            color = MaterialTheme.colorScheme.secondaryContainer,
-        ) {
-            Text(
-                text = tag,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-            )
-        }
-    }
-}
-
-/** Пустое состояние с иконкой, заголовком и (опц.) кнопкой «Повторить». */
+/** «Пар нет»: нейтральное состояние с иконкой и текстом, без кнопки «Повторить» — это не ошибка. */
 @Composable
 fun ScheduleEmptyState(
     title: String,
@@ -121,6 +95,7 @@ fun ScheduleEmptyState(
     }
 }
 
+/** Ошибка загрузки: иконка «нет сети», заголовок, текст и кнопка «Повторить». */
 @Composable
 fun ScheduleErrorState(
     title: String,
