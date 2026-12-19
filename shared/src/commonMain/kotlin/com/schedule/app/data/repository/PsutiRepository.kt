@@ -215,19 +215,24 @@ object PsutiRepository {
     suspend fun groupDay(groupName: String, file: ScheduleFile): ScheduleParseResult {
         val group = ensureGroups().firstOrNull { it.name == groupName } ?: return ScheduleParseResult.NotFound
         val date = dateOf(file)
+        val isoDay = date.dayOfWeek.ordinal + 1
         val lessons = groupWeek(group.id, mondayOf(date)).filter { it.date == date.toString() }
-        val byNum = lessons.groupBy { it.num }
+
+        // Вместо номера на сайте бывает слово («Экзамен», «Консультация»): номер
+        // тогда выводим по времени начала, а слово уйдёт в название пары.
+        val placed = lessons.map { l -> l to (if (l.num > 0) l.num else slotFor(isoDay, l.timeStart)) }
+        val byNum = placed.filter { it.second != null }.groupBy({ it.second!! }, { it.first })
+        val unplaced = placed.filter { it.second == null }.map { it.first }   // ни номера, ни времени
 
         val entries = mutableListOf<LessonEntry>()
         if (byNum.isNotEmpty()) {
-            val isoDay = date.dayOfWeek.ordinal + 1
             for (n in byNum.keys.min()..byNum.keys.max()) {
                 val atSlot = byNum[n]
                 if (atSlot.isNullOrEmpty()) {
                     val (s, e) = slotTime(isoDay, n)
                     entries += windowEntry(n, s, e)
                 } else {
-                    for (l in atSlot.sortedBy { it.subject }) entries += lessonEntry(l)
+                    for (l in atSlot.sortedBy { it.subject }) entries += lessonEntry(l, n, isoDay)
                 }
             }
             // Отменённые пары (замена на «Свободное время») по краям дня — не «окна»,
@@ -235,20 +240,28 @@ object PsutiRepository {
             while (entries.isNotEmpty() && entries.first().isWindow) entries.removeAt(0)
             while (entries.isNotEmpty() && entries.last().isWindow) entries.removeAt(entries.lastIndex)
         }
+        // Пары, у которых на странице нет ни номера, ни времени, не теряем — в конец дня.
+        for (l in unplaced) entries += lessonEntry(l, 0, isoDay)
         return ScheduleParseResult.Found(
             ScheduleDay(header = "${file.dayLabel} · ${file.dateLabel}", lessons = entries, isToday = file.isToday)
         )
     }
 
-    private fun lessonEntry(l: PsutiHtmlParser.GroupLesson): LessonEntry =
+    /** [n] — номер пары (по сайту или выведенный по времени); 0 — определить нечем. */
+    private fun lessonEntry(l: PsutiHtmlParser.GroupLesson, n: Int, isoDay: Int): LessonEntry =
         if (l.isFree) {
-            windowEntry(l.num, l.timeStart, l.timeEnd)
+            windowEntry(n, l.timeStart, l.timeEnd)
         } else {
+            val startMin = toMin(l.timeStart)
+            // У экзамена конец неизвестен («начало в 09:40») — на экране так и пишем, а для
+            // подсветки «сейчас» берём конец ближайшей пары по звонку или +1,5 часа.
+            val endMin = if (l.timeEnd.isNotEmpty()) toMin(l.timeEnd)
+            else slotEnd(isoDay, l.timeStart)?.let { toMin(it) } ?: (startMin + 90)
             LessonEntry(
-                num = roman(l.num), timeStart = l.timeStart, timeEnd = l.timeEnd,
+                num = roman(n), timeStart = l.timeStart, timeEnd = l.timeEnd,
                 breakStart = null, breakEnd = null,
-                startMin = toMin(l.timeStart), endMin = toMin(l.timeEnd),
-                subject = subjectOf(l.subject, l.note),
+                startMin = startMin, endMin = endMin,
+                subject = subjectOf(l.label, l.subject, l.note),
                 teacher = shortFio(l.teacher).ifEmpty { null },
                 room = roomOf(l.method, l.room, l.building),
                 isWindow = false,
@@ -282,7 +295,7 @@ object PsutiRepository {
                     breakStart = null, breakEnd = null,
                     startMin = toMin(l.timeStart), endMin = toMin(l.timeEnd),
                     group = shortList(same.map { it.group }.filter { it.isNotEmpty() }.distinct().sorted(), 3).orEmpty(),
-                    subject = subjectOf(l.subject, l.note),
+                    subject = subjectOf("", l.subject, l.note),
                     room = roomOf("", l.room, l.building),
                 )
             }
@@ -317,8 +330,11 @@ object PsutiRepository {
         // base не сбрасываем: связь «понедельник ↔ wk» от обновления не меняется.
     }
 
-    private fun subjectOf(subject: String, note: String): String =
-        if (note.isBlank()) subject else "$subject ($note)"
+    /** «Экзамен: Теория электрических цепей (замена)». */
+    private fun subjectOf(label: String, subject: String, note: String): String {
+        val base = if (label.isBlank()) subject else "$label: $subject"
+        return if (note.isBlank()) base else "$base ($note)"
+    }
 
     /** «Лизунова Екатерина Александровна» → «Лизунова Е.А.». */
     private fun shortFio(full: String): String {
@@ -345,7 +361,23 @@ object PsutiRepository {
         else items.take(max).joinToString(", ") + " +${items.size - max}"
     }
 
-    private fun roman(n: Int): String = ROMAN.getOrNull(n - 1) ?: n.toString()
+    private fun roman(n: Int): String = if (n <= 0) "" else ROMAN.getOrNull(n - 1) ?: n.toString()
+
+    /**
+     * Номер пары по времени начала: точное совпадение со звонком, иначе ближайшая
+     * пара, начавшаяся не позже (экзамен может начинаться не по звонку). null — времени нет.
+     */
+    private fun slotFor(isoDay: Int, start: String): Int? {
+        if (start.isBlank()) return null
+        val grid = if (isoDay == 6) SLOTS_SATURDAY else SLOTS_WEEKDAY
+        grid.entries.firstOrNull { it.value.first == start }?.let { return it.key }
+        val s = toMin(start)
+        return grid.entries.filter { toMin(it.value.first) <= s }.maxByOrNull { toMin(it.value.first) }?.key
+            ?: grid.keys.min()
+    }
+
+    private fun slotEnd(isoDay: Int, start: String): String? =
+        (if (isoDay == 6) SLOTS_SATURDAY else SLOTS_WEEKDAY).values.firstOrNull { it.first == start }?.second
 
     private fun slotTime(isoDay: Int, n: Int): Pair<String, String> =
         (if (isoDay == 6) SLOTS_SATURDAY else SLOTS_WEEKDAY)[n] ?: ("" to "")

@@ -136,3 +136,42 @@ fun ScheduleErrorState(
         }
     }
 }
+
+/**
+ * Время пары: «09:40–11:10». У пары без известного конца (экзамен на сайте ПГУТИ:
+ * «начало в 09:40») — «начало в 09:40». [secondHalfEnd] — конец второй половины
+ * (у СаМеК пара = две половины), если он есть, берётся вместо [end].
+ */
+fun lessonTimeText(start: String, end: String, secondHalfEnd: String? = null): String =
+    if (end.isEmpty()) "начало в $start" else "$start–${secondHalfEnd ?: end}"
+
+/**
+ * Номер пары в круге — один и тот же на экране звонков и на экранах пар
+ * (группы и преподавателя). Для текущей/следующей пары круг подсвечивается
+ * цветом её бейджа. Размер фиксированный, поэтому у всех карточек круги встают
+ * ровно в одну колонку.
+ */
+@Composable
+fun PairNumberBadge(
+    text: String,
+    highlighted: Boolean,
+    isNow: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val scheme = MaterialTheme.colorScheme
+    val bg = when {
+        !highlighted -> scheme.secondaryContainer
+        isNow        -> scheme.primary
+        else         -> scheme.tertiary
+    }
+    val fg = when {
+        !highlighted -> scheme.onSecondaryContainer
+        isNow        -> scheme.onPrimary
+        else         -> scheme.onTertiary
+    }
+    Surface(shape = CircleShape, color = bg, modifier = modifier.size(40.dp)) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(text = text, style = MaterialTheme.typography.labelLarge, color = fg)
+        }
+    }
+}

@@ -106,14 +106,17 @@ private val SHEET_MARGIN = 24.dp
 private val SHEET_CORNER = 28.dp
 private val ANCHOR_CORNER = 8.dp
 
-// Длительность и кривые — главное, что крутить, если анимация кажется быстрой/резкой.
-private const val OPEN_MS = 720
-private const val CLOSE_MS = 440
-private val OpenEasing: Easing = FastOutExtraSlowInEasing        // «extra slow» хвост, как в приложениях Google
-private val CloseEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f) // стандартная симметричная: мягкая посадка в иконку
+// Длительность, кривые и дуга траектории — общие для меню колледжей и для экрана,
+// раскрывающегося из карточки дня (см. ScreenExpand.kt): один источник правды,
+// чтобы обе анимации всегда оставались «одной и той же». Крутить — там же ниже.
+// Это главное, что нужно менять, если анимация кажется быстрой/резкой.
+internal const val ContainerOpenMs = 720
+internal const val ContainerCloseMs = 440
+internal val ContainerOpenEasing: Easing = FastOutExtraSlowInEasing        // «extra slow» хвост, как в приложениях Google
+internal val ContainerCloseEasing: Easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f) // стандартная симметричная: мягкая посадка
 
 // Насколько траектория изогнута (0 — прямая, 1 — сильная дуга).
-private const val ARC = 0.55f
+internal const val ContainerArc = 0.55f
 
 /**
  * Android `fast_out_extra_slow_in` (он же M3 «emphasized»): два кубических
@@ -125,7 +128,7 @@ private const val ARC = 0.55f
  * Путь: M 0,0  C 0.05,0  0.133333,0.06  0.166666,0.4
  *               C 0.208333,0.82  0.25,1  1,1
  */
-private object FastOutExtraSlowInEasing : Easing {
+internal object FastOutExtraSlowInEasing : Easing {
     override fun transform(fraction: Float): Float {
         if (fraction <= 0f) return 0f
         if (fraction >= 1f) return 1f
@@ -182,12 +185,12 @@ class CollegeSwitcherState {
         visible = true
         open = true
         val left = 1f - progress.value
-        progress.animateTo(1f, tween((OPEN_MS * left).toInt().coerceAtLeast(160), easing = OpenEasing))
+        progress.animateTo(1f, tween((ContainerOpenMs * left).toInt().coerceAtLeast(160), easing = ContainerOpenEasing))
     }
 
     suspend fun hide() {
         open = false
-        progress.animateTo(0f, tween((CLOSE_MS * progress.value).toInt().coerceAtLeast(160), easing = CloseEasing))
+        progress.animateTo(0f, tween((ContainerCloseMs * progress.value).toInt().coerceAtLeast(160), easing = ContainerCloseEasing))
         if (!open) visible = false
     }
 }
@@ -315,8 +318,8 @@ private fun CollegeSwitcherContent(state: CollegeSwitcherState) {
             val icon = measurables[1].measure(Constraints.fixed(iconBase, iconBase))
 
             // Дуга: X опережает прогресс (ease-out), Y отстаёт (ease-in).
-            val px = lerp(p, 1f - (1f - p) * (1f - p), ARC)
-            val py = lerp(p, p * p, ARC)
+            val px = lerp(p, 1f - (1f - p) * (1f - p), ContainerArc)
+            val py = lerp(p, p * p, ContainerArc)
 
             // Всё в float — без округления до пикселей.
             val left = lerp(anchor.left, (maxW - targetW) / 2f, px)

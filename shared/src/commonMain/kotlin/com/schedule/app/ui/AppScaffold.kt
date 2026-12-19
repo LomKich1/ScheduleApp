@@ -15,6 +15,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import com.schedule.app.ui.components.ScreenExpandOverlay
+import com.schedule.app.ui.components.rememberScreenExpandState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -46,7 +50,6 @@ import com.schedule.app.ui.components.WideAppHeader
 import com.schedule.app.ui.components.DismissDimScrim
 import com.schedule.app.ui.components.rememberSwipableProgress
 import com.schedule.app.ui.navigation.FloatingPillNav
-import com.schedule.app.ui.navigation.NavigationHolder
 import com.schedule.app.ui.navigation.Screen
 import com.schedule.app.ui.screens.BellsScreen
 import com.schedule.app.ui.screens.DebugSettingsScreen
@@ -168,6 +171,12 @@ private fun AppScaffoldBody(wide: Boolean) {
     // Меню выбора колледжа, вырастающее из иконки в шапке (см. CollegeSwitcher.kt).
     val collegeSwitcher = remember { CollegeSwitcherState() }
 
+    // Экран дня (Ученики/Преподаватели) раскрывается на весь экран из карточки
+    // дня в списке файлов — той же анимацией, что и меню колледжей (см.
+    // ScreenExpand.kt). В NavHost он больше не живёт.
+    val hostExpand = rememberScreenExpandState()
+    val scope = rememberCoroutineScope()
+
     val swipable = rememberSwipableProgress(
         activeIndex = activeIndex,
         onSwitch = { idx -> switchTab(if (idx == 0) Screen.Files.route else Screen.Bells.route, animateEntrance = false) },
@@ -234,10 +243,7 @@ private fun AppScaffoldBody(wide: Boolean) {
                 Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                         FilesScreen(
-                            onFileClick = { file ->
-                                NavigationHolder.pendingFile = file
-                                navController.navigate(Screen.Schedule.route)
-                            },
+                            onFileClick = { file, origin -> scope.launch { hostExpand.show(file, origin) } },
                             entranceTrigger = filesEntranceTrigger,
                         )
                     }
@@ -320,10 +326,7 @@ private fun AppScaffoldBody(wide: Boolean) {
                         },
                 ) {
                     FilesScreen(
-                        onFileClick = { file ->
-                            NavigationHolder.pendingFile = file
-                            navController.navigate(Screen.Schedule.route)
-                        },
+                        onFileClick = { file, origin -> scope.launch { hostExpand.show(file, origin) } },
                         entranceTrigger = filesEntranceTrigger,
                     )
                 }
@@ -439,18 +442,6 @@ private fun AppScaffoldBody(wide: Boolean) {
                 Box(Modifier.fillMaxSize())
             }
 
-            composable(Screen.Schedule.route) {
-                val file = NavigationHolder.pendingFile
-
-                if (file != null) {
-                    ScheduleHostScreen(
-                        file = file,
-                        onBack = { navController.popBackStack() },
-                        onDismissProgressChanged = { deepScreenDismissProgress = it },
-                    )
-                }
-            }
-
             composable(Screen.Settings.route) {
                 // Инсеты применяет сам SettingsScreen — внутри свайпаемого слоя с фоном темы.
                 Box(Modifier.fillMaxSize()) {
@@ -469,6 +460,12 @@ private fun AppScaffoldBody(wide: Boolean) {
                     )
                 }
             }
+        }
+
+        // ── Экран дня: вырастает из карточки на весь экран ──────────────────
+        // Поверх вкладок, пилла и NavHost, но ниже меню колледжей.
+        ScreenExpandOverlay(hostExpand) { file, close ->
+            ScheduleHostScreen(file = file, onBack = close)
         }
 
         // ── DEBUG: полноэкранный блюр поверх вкладок Files/Bells ────────────

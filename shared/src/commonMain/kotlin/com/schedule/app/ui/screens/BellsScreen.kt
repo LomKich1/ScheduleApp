@@ -33,6 +33,7 @@ import org.jetbrains.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.schedule.app.data.prefs.AppPrefs
+import com.schedule.app.ui.components.PairNumberBadge
 import com.schedule.app.data.model.BellSlot
 import com.schedule.app.data.model.BellVariant
 import com.schedule.app.data.model.BellsTable
@@ -239,20 +240,8 @@ private fun BellCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Номер пары
-            Surface(
-                shape = CircleShape,
-                color = if (isNow || isNext) badgeBg else scheme.secondaryContainer,
-                modifier = Modifier.size(40.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = period.roman,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (isNow || isNext) badgeFg else scheme.onSecondaryContainer,
-                    )
-                }
-            }
+            // Номер пары — тот же значок, что на экранах пар
+            PairNumberBadge(text = period.roman, highlighted = isNow || isNext, isNow = isNow)
 
             Column(
                 modifier = Modifier.weight(1f),

@@ -13,8 +13,8 @@ val ListCardMinHeight = 72.dp
 /** Зазор между карточками внутри слитной группы (файлы, звонки). */
 val GroupedListGap = 2.dp
 
-private val GroupedOuterCorner = 20.dp
-private val GroupedInnerCorner = 4.dp
+val GroupedOuterCorner = 20.dp
+val GroupedInnerCorner = 4.dp
 
 /**
  * Форма карточки в слитной группе: внешние углы группы (верх первой и низ

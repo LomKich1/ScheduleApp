@@ -35,6 +35,7 @@ import com.schedule.app.data.model.ScheduleFile
 import com.schedule.app.data.prefs.AppPrefs
 import com.schedule.app.ui.components.CascadeEdge
 import com.schedule.app.ui.components.CascadeEntranceItem
+import com.schedule.app.ui.components.ExpandOrigin
 import com.schedule.app.ui.components.FileCard
 import com.schedule.app.ui.components.GroupedListGap
 import com.schedule.app.ui.components.groupedListShape
@@ -52,7 +53,7 @@ import com.schedule.app.util.currentLocalDateTime
 @OptIn(ExperimentalMaterial3Api::class)
 fun FilesScreen(
     vm: FilesViewModel = viewModel { FilesViewModel() },
-    onFileClick: (ScheduleFile) -> Unit = {},
+    onFileClick: (ScheduleFile, ExpandOrigin) -> Unit = { _, _ -> },
     entranceTrigger: Int = 0,
 ) {
     val uiState by vm.uiState.collectAsState()
@@ -148,7 +149,7 @@ fun FilesScreen(
 @Composable
 private fun FilesList(
     files: List<ScheduleFile>,
-    onClick: (ScheduleFile) -> Unit,
+    onClick: (ScheduleFile, ExpandOrigin) -> Unit,
     entranceTrigger: Any,
     entranceEdge: CascadeEdge,
 ) {
@@ -174,7 +175,7 @@ private fun FilesList(
             ) {
                 FileCard(
                     file = file,
-                    onClick = { onClick(file) },
+                    onClick = { bounds -> onClick(file, ExpandOrigin(bounds, index, files.size)) },
                     index = index,
                     count = files.size,
                 )

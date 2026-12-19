@@ -113,13 +113,12 @@ data class ScheduleHeaderInfo(
 fun ScheduleHostScreen(
     file: ScheduleFile,
     onBack: () -> Unit,
-    onDismissProgressChanged: (Float) -> Unit = {},
 ) {
     // Широкое окно (ПК) — две колонки рядом, узкое — прежний пейджер со свайпом.
     if (LocalWideLayout.current) {
         ScheduleHostSplit(file = file, onBack = onBack)
     } else {
-        ScheduleHostPager(file = file, onBack = onBack, onDismissProgressChanged = onDismissProgressChanged)
+        ScheduleHostPager(file = file, onBack = onBack)
     }
 }
 
@@ -225,9 +224,6 @@ private fun ScheduleHostSplit(
 private fun ScheduleHostPager(
     file: ScheduleFile,
     onBack: () -> Unit,
-    // Прогресс живого свайп-дисмисса всего экрана (0 — на месте, 1 — уехал) —
-    // наружу, в AppScaffold: там рисуется DismissDimScrim под NavHost.
-    onDismissProgressChanged: (Float) -> Unit = {},
 ) {
     val c = LocalAppColors.current
     val defaultMode by AppPrefs.defaultScheduleMode.collectAsState()
@@ -351,12 +347,9 @@ private fun ScheduleHostPager(
         springDamping = springDamping,
         springStiffness = springStiffness,
         dragEnabled = !activePairsOpen,
-        // Оверскролл-дисмисс — только на экране групп (index 0, "слева"),
-        // не на преподах: см. подробный комментарий у dismissEnabled в
-        // rememberSwipableProgress. onBack — тот же коллбэк, что и у кнопки
-        // "назад"/системного back в шапке пикера (см. ScheduleScreen.kt).
-        dismissEnabled = true,
-        onDismiss = onBack,
+        // Выход с экрана свайпом слева направо убран: экран раскрывается из
+        // карточки дня и закрывается обратно в неё (см. ScreenExpand.kt) —
+        // стрелкой «назад» в шапке или системным «назад».
         // Сброс каскада карточек пикера — на старте направления жеста, не на
         // завершении свайпа (см. подробный комментарий в rememberSwipableProgress
         // и аналогичное подключение в AppScaffold для Files/Bells). idx здесь —
@@ -373,16 +366,6 @@ private fun ScheduleHostPager(
         },
     )
 
-    val hostDismissProgress = swipable.dismissProgress.coerceIn(0f, 1f)
-    SideEffect { onDismissProgressChanged(hostDismissProgress) }
-
-    // Раньше .background(c.bg) стоял прямо на этом Column — теперь он должен
-    // ехать ВМЕСТЕ с оверскролл-дисмиссом (см. dismissEnabled/graphicsLayer
-    // ниже на содержимом), иначе ровно тот же баг, что чинили в самом начале
-    // (см. историю правок PairsOverlay в ScheduleScreen.kt): фон остаётся на
-    // месте, контент едет — и Files/Bells под ним не проступают, потому что
-    // непрозрачный фон-то как раз никуда не делся. Поэтому background теперь
-    // внутри Box ниже, ПОСЛЕ graphicsLayer, а не тут.
     Column(modifier = Modifier.fillMaxSize()) {
 
         // ── Шапка и тумблер "Ученики/Преподаватели" ─────────────────────────
@@ -426,15 +409,6 @@ private fun ScheduleHostPager(
                 .clipToBounds()
                 .onSizeChanged { widthPx = it.width.toFloat() }
                 .then(swipable.dragModifier)
-                // Живой оверскролл-дисмисс с экрана групп (см. dismissEnabled
-                // выше) — тащит ВЕСЬ этот Box (обе половины Ученики/Преподы
-                // разом, они внутри) вслед за пальцем, поверх уже
-                // смонтированных Files/Bells под этим NavHost-экраном (тот же
-                // принцип, что у swipeToDismiss в SettingsScreen.kt).
-                .graphicsLayer { translationX = widthPx * swipable.dismissProgress }
-                // background — ПОСЛЕ graphicsLayer (внутри translate), иначе
-                // фон остаётся на месте, а едет только контент — см.
-                // комментарий у Column выше.
                 .background(c.bg),
         ) {
             val studentActive = mode == ScheduleMode.STUDENT

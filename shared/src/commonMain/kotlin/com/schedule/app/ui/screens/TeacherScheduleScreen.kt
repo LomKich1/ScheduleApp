@@ -30,6 +30,8 @@ import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.Icon
 import com.schedule.app.ui.components.CenteredLoading
 import com.schedule.app.ui.components.ScheduleEmptyState
+import com.schedule.app.ui.components.lessonTimeText
+import com.schedule.app.ui.components.PairNumberBadge
 import com.schedule.app.ui.components.ScheduleErrorState
 import com.schedule.app.ui.components.LessonStatusBadge
 import com.schedule.app.ui.components.ScheduleSectionHeader
@@ -648,64 +650,52 @@ private fun TeacherPairCard(lesson: TeacherLessonEntry, status: TeacherLessonSta
         shape = shape,
         colors = CardDefaults.cardColors(containerColor = containerColor, contentColor = contentColor),
     ) {
-        run {
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Text(
-                        text = lesson.num,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = subColor,
-                        modifier = Modifier.width(28.dp).padding(top = 2.dp),
-                    )
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        if (status.isNow || status.isNext) {
-                            LessonStatusBadge(isNow = status.isNow)
-                        }
-                        // Группа — главная информация в расписании преподавателя
-                        Text(
-                            text = lesson.group,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (status.isNow || status.isNext) contentColor else scheme.primary,
-                        )
-                        Text(
-                            text = lesson.subject,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = contentColor,
-                        )
-                    }
-                    if (status.remainText != null) {
-                        Text(
-                            text = status.remainText,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = subColor,
-                            modifier = Modifier.padding(top = 2.dp),
-                        )
-                    }
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // Номер пары — тот же значок, что на экране звонков.
+            PairNumberBadge(text = lesson.num, highlighted = status.isNow || status.isNext, isNow = status.isNow)
 
-                Column(
-                    modifier = Modifier.padding(start = 44.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    // Время пары целиком, без деления на половины и перемену.
-                    if (lesson.timeStart.isNotEmpty()) {
-                        Text(
-                            text = "${lesson.timeStart}–${lesson.breakEnd ?: lesson.timeEnd}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = contentColor,
-                        )
-                    }
-                    if (lesson.room != null) {
-                        Text(
-                            text = lesson.room,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = subColor,
-                        )
-                    }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (status.isNow || status.isNext) {
+                    LessonStatusBadge(isNow = status.isNow)
                 }
+                // Группа — главная информация в расписании преподавателя
+                Text(
+                    text = lesson.group,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (status.isNow || status.isNext) contentColor else scheme.primary,
+                )
+                Text(
+                    text = lesson.subject,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = contentColor,
+                )
+                // Время пары целиком, без деления на половины и перемену.
+                if (lesson.timeStart.isNotEmpty()) {
+                    Text(
+                        text = lessonTimeText(lesson.timeStart, lesson.timeEnd, lesson.breakEnd),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = contentColor,
+                    )
+                }
+                if (lesson.room != null) {
+                    Text(
+                        text = lesson.room,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = subColor,
+                    )
+                }
+            }
+            if (status.remainText != null) {
+                Text(
+                    text = status.remainText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = subColor,
+                    modifier = Modifier.align(Alignment.Top).padding(top = 2.dp),
+                )
             }
         }
     }

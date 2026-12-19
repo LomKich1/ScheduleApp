@@ -25,9 +25,12 @@ object PsutiHtmlParser {
      */
     data class GroupLesson(
         val date: String,        // "2026-12-14"
+        /** Номер пары; 0 — в колонке стоит слово (см. [label]), номер надо вывести по времени. */
         val num: Int,
-        val timeStart: String,   // "09:40"
-        val timeEnd: String,     // "11:10"
+        /** Слово вместо номера: «Экзамен», «Консультация» и т.п.; "" у обычной пары. */
+        val label: String,
+        val timeStart: String,   // "09:40"; "" если на странице времени нет
+        val timeEnd: String,     // "11:10"; "" у «начало в 09:40» (экзамены) — конец неизвестен
         val method: String,      // "Дистанционно" или ""
         val subject: String,     // "" если [isFree]
         val teacher: String,     // ФИО целиком, "" если нет
@@ -61,6 +64,8 @@ object PsutiHtmlParser {
     private val OPT = setOf(RegexOption.DOT_MATCHES_ALL)
 
     private val RE_TIME = Regex("""(\d{1,2}:\d{2})\s*[–—-]\s*(\d{1,2}:\d{2})""")
+    private val RE_TIME_ONE = Regex("""\d{1,2}:\d{2}""")
+    private val RE_NUM_LABEL = Regex("""^(\d+)?\s*(.*)$""", RegexOption.DOT_MATCHES_ALL)
     private val RE_RANGE = Regex("""с (\d{2})\.(\d{2})\.(\d{4}) по \d{2}\.\d{2}\.\d{4}""")
     private val RE_PREV = Regex("""wk=(\d+)['"]\s*>\s*<h3>\s*предыдущая неделя""")
     private val RE_NEXT = Regex("""wk=(\d+)['"]\s*>\s*<h3>\s*следующая неделя""")
@@ -113,9 +118,24 @@ object PsutiHtmlParser {
             for (row in Regex("""<tr align=['"]center['"]>(.*?)</tr>""", OPT).findAll(segment)) {
                 val cells = RE_CELL.findAll(row.groupValues[1]).map { it.groupValues[1] }.toList()
                 if (cells.size < 4) continue
-                val num = text(cells[0]).toIntOrNull() ?: continue          // строка-заголовок «№ пары» отсеивается
+
+                // Первая колонка — обычно номер пары, но бывает слово: «Экзамен»,
+                // «Консультация»… Строку-заголовок («№ пары») отсеиваем по знаку «№».
+                val rawNum = text(cells[0]).replace('\n', ' ').trim()
+                if (rawNum.contains('№')) continue
+                val numMatch = RE_NUM_LABEL.find(rawNum)
+                val num = numMatch?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                val label = numMatch?.groupValues?.get(2).orEmpty()
+                    .trim().trim('.', ',', ':', '-', '–', '(', ')').trim()
+
+                // Время — «09:40 – 11:10» или, у экзаменов, «начало в 09:40» (без конца).
                 val timeCell = text(cells[1])
-                val time = RE_TIME.find(timeCell) ?: continue
+                val time = RE_TIME.find(timeCell)
+                val start = time?.groupValues?.get(1) ?: RE_TIME_ONE.find(timeCell)?.value ?: ""
+                val end = time?.groupValues?.get(2) ?: ""
+
+                // Пустая дисциплина — это не пара (служебная строка), а не «пара без названия».
+                if (text(cells[3]).isEmpty()) continue
                 val transfer = RE_TRANSFER.find(timeCell)?.let { "перенос с ${it.groupValues[1]}" }
                 val method = text(cells[2]).trim()
 
@@ -134,8 +154,9 @@ object PsutiHtmlParser {
                 result += GroupLesson(
                     date = date,
                     num = num,
-                    timeStart = pad(time.groupValues[1]),
-                    timeEnd = pad(time.groupValues[2]),
+                    label = label,
+                    timeStart = if (start.isEmpty()) "" else pad(start),
+                    timeEnd = if (end.isEmpty()) "" else pad(end),
                     method = method,
                     subject = if (free) "" else headLines.getOrElse(0) { "" },
                     teacher = if (free) "" else headLines.getOrElse(1) { "" },
