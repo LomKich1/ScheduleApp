@@ -14,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -215,12 +216,21 @@ fun rememberSwipableProgress(
                     var settled = false
                     var totalDx = 0f
                     var totalDy = 0f
-                    // На экране с оверскролл-дисмиссом (index 0) мёртвая зона —
-                    // общая для всех «свайпов назад» (см. SwipeBack), но не меньше
-                    // системного touchSlop.
-                    val slop = if (dismissEnabled && activeIndex == 0)
-                        maxOf(viewConfiguration.touchSlop, SwipeBack.DEAD_ZONE.toPx())
-                    else viewConfiguration.touchSlop
+                    // «Виртуальная» абсолютная X пальца: накопленная сумма dx. Скорость
+                    // считаем по ней, а НЕ по change.position: тот узел, на котором висит
+                    // этот жест, может сам ехать за пальцем (экран, который утаскивают;
+                    // его двигает предок через graphicsLayer) — тогда локальная позиция
+                    // пальца почти не меняется и измеренная скорость выходит ≈ 0, бросок
+                    // («стрельнул пальцем») не срабатывает, и приходится тянуть далеко.
+                    // dx = position − previousPosition считается в одной системе
+                    // координат, поэтому от движения узла не зависит.
+                    var virtualX = 0f
+                    // Мёртвая зона — обычный системный touchSlop, одна и та же для свайпа
+                    // между вкладками и для выхода с экрана. Раньше у выхода она была
+                    // больше (SwipeBack.DEAD_ZONE, 16dp): эти лишние dp съедались впустую,
+                    // и экран начинал ехать с заметным запозданием от пальца — выход
+                    // ощущался «тяжелее» обычных свайпов.
+                    val slop = viewConfiguration.touchSlop
 
                     // Некламповая "сырая" позиция — стартует от текущего
                     // animatable.value и дальше двигается ТОЙ ЖЕ формулой, что
@@ -269,7 +279,8 @@ fun rememberSwipableProgress(
 
                         if (locked) {
                             change.consume()
-                            velocityTracker.addPosition(change.uptimeMillis, change.position)
+                            virtualX += dx
+                            velocityTracker.addPosition(change.uptimeMillis, Offset(virtualX, 0f))
 
                             // Микро-порог тот же, что и раньше — ловим
                             // направление максимально рано, задолго до того
@@ -348,6 +359,11 @@ fun rememberSwipableProgress(
                                 // одинаково что тут, что у PairsOverlay/
                                 // Settings/DebugSettings. onDismiss зовём
                                 // только ПОСЛЕ доезда, не раньше.
+                                // onDismiss зовём, как только экран ушёл за край (1.0), не
+                                // дожидаясь конца доезда до 1.5: хвост доезда невидим, но
+                                // всё это время экран ещё «живой» и перехватывает нажатия —
+                                // сразу после свайпа нажатие на список под ним терялось.
+                                var dismissed = false
                                 dismissAnimatable.animateTo(
                                     targetValue     = 1.5f,
                                     animationSpec   = spring(
@@ -355,8 +371,13 @@ fun rememberSwipableProgress(
                                         stiffness    = Spring.StiffnessMedium,
                                     ),
                                     initialVelocity = velocityPxPerSec / widthPx,
-                                )
-                                onDismiss?.invoke()
+                                ) {
+                                    if (!dismissed && value >= 1f) {
+                                        dismissed = true
+                                        onDismiss?.invoke()
+                                    }
+                                }
+                                if (!dismissed) onDismiss?.invoke()
                             }
                             shouldAdvance -> {
                                 pendingVelocity = velocityProgressPerSec

@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -22,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -43,9 +45,11 @@ import kotlinx.coroutines.launch
 //    плавно доползает (кривая подобрана под замеры с точностью 1–2%).
 //  • Закрытие быстрее (≈ 220 мс) и с разгоном: экран ускоряется и улетает вправо.
 //  • Экран ПОД ним не стоит на месте: он уезжает влево на PushParallax ширины
-//    (медленнее, чем въезжает верхний — отсюда глубина) и затемняется чёрной
-//    подложкой до PushDimMax. На закрытии всё то же самое наоборот.
-//  • У входящего экрана прямые углы и нет рамки; тени почти нет.
+//    (медленнее, чем въезжает верхний — отсюда глубина), УМЕНЬШАЕТСЯ до
+//    PushUnderlayScale, пока на него заезжают, и затемняется чёрной подложкой до
+//    PushDimMax. На закрытии всё то же самое наоборот.
+//  • Входящий экран скруглён по углам (PushCornerRadius); по мере того как он
+//    занимает весь экран, скругление уходит в ноль, на полном экране углы прямые.
 //  • Экран можно тянуть пальцем назад: он идёт 1:1 за пальцем, а сдвиг/затемнение
 //    нижнего считаются от его реального положения. Сам жест живёт в
 //    SwipableTabProgress (оверскролл-дисмисс на экране групп); сюда он приходит
@@ -74,6 +78,12 @@ internal const val PushParallax = 0.30f
 
 /** Максимальная непрозрачность чёрной подложки над нижним слоем (когда верхний въехал полностью). */
 internal const val PushDimMax = 0.85f
+
+/** Во сколько раз уменьшается нижний слой (вокруг центра), когда верхний въехал полностью. 1 — не уменьшается. */
+internal const val PushUnderlayScale = 0.92f
+
+/** Радиус скругления углов входящего экрана в начале пути. */
+internal val PushCornerRadius = 32.dp
 
 @Stable
 class ScreenPushState(initialProgress: Float = 0f) {
@@ -176,7 +186,13 @@ fun ScreenPushLayer(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { translationX = -PushParallax * size.width * state.shownFraction },
+                .graphicsLayer {
+                    val shown = state.shownFraction
+                    val scale = 1f - (1f - PushUnderlayScale) * shown
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = -PushParallax * size.width * shown
+                },
             content = underlay,
         )
         if (state.visible) ScreenPushContent(state, screen)
@@ -223,7 +239,16 @@ private fun ScreenPushContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer { translationX = size.width * (1f - state.shownFraction) }
+            .graphicsLayer {
+                val shown = state.shownFraction
+                translationX = size.width * (1f - shown)
+                // Скругление полное, пока экран въехал меньше чем на 3/4, и затем
+                // линейно уходит в ноль к полному экрану. На полном экране (и в покое)
+                // клип выключен вовсе — он стоит дорого и там не нужен.
+                val radius = PushCornerRadius.toPx() * ((1f - shown) * 4f).coerceIn(0f, 1f)
+                clip = radius > 0.5f
+                if (clip) shape = RoundedCornerShape(radius)
+            }
             // Пока экран закрывается, нажатия в нём не принимаем.
             .blockTouches(!state.open),
     ) {
