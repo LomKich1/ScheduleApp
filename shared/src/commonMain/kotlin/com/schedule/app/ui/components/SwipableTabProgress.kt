@@ -368,7 +368,7 @@ fun rememberSwipableProgress(
                                     targetValue     = 1.5f,
                                     animationSpec   = spring(
                                         dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness    = Spring.StiffnessMedium,
+                                        stiffness    = 100f,
                                     ),
                                     initialVelocity = velocityPxPerSec / widthPx,
                                 ) {
