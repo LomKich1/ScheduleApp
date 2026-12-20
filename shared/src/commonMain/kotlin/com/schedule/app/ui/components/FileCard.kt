@@ -25,10 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import com.schedule.app.data.model.ScheduleFile
 
@@ -43,50 +39,27 @@ fun fileCardContainerColor(file: ScheduleFile): Color {
     return if (file.isToday) scheme.primaryContainer else scheme.surfaceContainer
 }
 
-/**
- * [onClick] получает границы карточки в координатах окна — от них экран дня
- * «вырастает» на весь экран (см. ScreenExpand.kt). Границы берутся с узла
- * ДО pressSquish, поэтому не искажены сжатием карточки при нажатии.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FileCard(
     file: ScheduleFile,
-    onClick: (bounds: Rect) -> Unit,
+    onClick: () -> Unit,
     index: Int,
     count: Int,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val press = rememberPressProgress(interaction)
-    // Обычное поле, а не state: читается только в момент клика, рекомпозиция не нужна.
-    val holder = remember { CoordsHolder() }
     Card(
-        onClick = { onClick(holder.bounds()) },
+        onClick = onClick,
         interactionSource = interaction,
         modifier = Modifier
             .fillMaxWidth()
-            .onGloballyPositioned { holder.coords = it }
             .pressSquish(press),
         shape = groupedListShape(index, count, press.value),
         colors = CardDefaults.cardColors(containerColor = fileCardContainerColor(file)),
     ) {
         FileCardContent(file)
     }
-}
-
-private class CoordsHolder {
-    var coords: LayoutCoordinates? = null
-    fun bounds(): Rect = coords?.takeIf { it.isAttached }?.boundsInWindow() ?: Rect.Zero
-}
-
-/**
- * Содержимое карточки без заливки и клика — «лицо», которое рисует экран при
- * раскрытии/сворачивании, пока карточка ещё узнаваема (см. ScreenExpand.kt).
- * Размер задаёт вызывающий (fixed constraints от границ карточки).
- */
-@Composable
-fun FileCardFace(file: ScheduleFile, modifier: Modifier = Modifier) {
-    Box(modifier = modifier) { FileCardContent(file) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

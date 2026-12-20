@@ -113,12 +113,15 @@ data class ScheduleHeaderInfo(
 fun ScheduleHostScreen(
     file: ScheduleFile,
     onBack: () -> Unit,
+    // Прогресс живого утаскивания экрана пальцем назад (0 — на месте, 1 — за правым
+    // краем) — наружу, в ScreenPushLayer: он двигает сам экран и нижний слой под ним.
+    onDismissProgressChanged: (Float) -> Unit = {},
 ) {
     // Широкое окно (ПК) — две колонки рядом, узкое — прежний пейджер со свайпом.
     if (LocalWideLayout.current) {
         ScheduleHostSplit(file = file, onBack = onBack)
     } else {
-        ScheduleHostPager(file = file, onBack = onBack)
+        ScheduleHostPager(file = file, onBack = onBack, onDismissProgressChanged = onDismissProgressChanged)
     }
 }
 
@@ -224,6 +227,7 @@ private fun ScheduleHostSplit(
 private fun ScheduleHostPager(
     file: ScheduleFile,
     onBack: () -> Unit,
+    onDismissProgressChanged: (Float) -> Unit = {},
 ) {
     val c = LocalAppColors.current
     val defaultMode by AppPrefs.defaultScheduleMode.collectAsState()
@@ -347,9 +351,13 @@ private fun ScheduleHostPager(
         springDamping = springDamping,
         springStiffness = springStiffness,
         dragEnabled = !activePairsOpen,
-        // Выход с экрана свайпом слева направо убран: экран раскрывается из
-        // карточки дня и закрывается обратно в неё (см. ScreenExpand.kt) —
-        // стрелкой «назад» в шапке или системным «назад».
+        // Выход с экрана свайпом слева направо: на экране групп (index 0) протяжка
+        // «ещё правее» после упора утаскивает ВЕСЬ экран вправо (прогресс уходит
+        // наружу через onDismissProgressChanged, см. ScreenPush.kt), а на отпускании
+        // за порогом дистанции/скорости зовёт onBack. На преподавателях (index 1)
+        // правый край и так означает «назад к группам», поэтому там жест не заводится.
+        dismissEnabled = true,
+        onDismiss = onBack,
         // Сброс каскада карточек пикера — на старте направления жеста, не на
         // завершении свайпа (см. подробный комментарий в rememberSwipableProgress
         // и аналогичное подключение в AppScaffold для Files/Bells). idx здесь —
@@ -365,6 +373,10 @@ private fun ScheduleHostPager(
             }
         },
     )
+
+    // Живой прогресс утаскивания — наружу: нужен слою, который двигает сам экран.
+    val hostDismissProgress = swipable.dismissProgress
+    SideEffect { onDismissProgressChanged(hostDismissProgress) }
 
     Column(modifier = Modifier.fillMaxSize()) {
 

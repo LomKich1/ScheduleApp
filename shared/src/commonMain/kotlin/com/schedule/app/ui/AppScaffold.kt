@@ -17,8 +17,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
-import com.schedule.app.ui.components.ScreenExpandOverlay
-import com.schedule.app.ui.components.rememberScreenExpandState
+import com.schedule.app.ui.components.ScreenPushLayer
+import com.schedule.app.ui.components.rememberScreenPushState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -171,10 +171,10 @@ private fun AppScaffoldBody(wide: Boolean) {
     // Меню выбора колледжа, вырастающее из иконки в шапке (см. CollegeSwitcher.kt).
     val collegeSwitcher = remember { CollegeSwitcherState() }
 
-    // Экран дня (Ученики/Преподаватели) раскрывается на весь экран из карточки
-    // дня в списке файлов — той же анимацией, что и меню колледжей (см.
-    // ScreenExpand.kt). В NavHost он больше не живёт.
-    val hostExpand = rememberScreenExpandState()
+    // Экран дня (Ученики/Преподаватели) въезжает справа поверх списка файлов
+    // (см. ScreenPush.kt): нижний слой уезжает влево и темнеет, экран можно
+    // утащить пальцем назад. В NavHost он больше не живёт.
+    val hostPush = rememberScreenPushState()
     val scope = rememberCoroutineScope()
 
     val swipable = rememberSwipableProgress(
@@ -211,262 +211,268 @@ private fun AppScaffoldBody(wide: Boolean) {
             // (вырезы/навбар в ландшафте).
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
     ) {
-        // ── Единая шапка ("Расписание" ↔ "Звонки" через flip) ───────────────
-        // AppHeader всегда остаётся в композиции, а NavHost рисуется поверх него.
-        //
-        // .haze(hazeState) — ИСТОЧНИК для блюра — висит именно тут, на
-        // Column с шапкой+вкладками, а НЕ на корневом Box. Раньше было на
-        // корневом Box (оборачивал в т.ч. NavHost) — блюр молчал ВЕЗДЕ,
-        // даже на ярких цветных экранах, что не объяснялось низким
-        // контрастом. Подозрение: у каждого пункта назначения NavHost свой
-        // graphicsLayer для slide/fade-анимаций Navigation-Compose — это
-        // отдельный аппаратный слой, через который Haze на Android местами
-        // не может нормально прочитать контент. Плюс архитектурно шапке и
-        // будущей строке поиска и не нужно видеть, что творится внутри
-        // NavHost (Расписание/Настройки/Debug — это отдельные полноэкранные
-        // "поверх всего" экраны) — только вкладки Files/Bells. ВАЖНО для
-        // теста: проверять эффект надо, вернувшись на вкладку Files/Bells,
-        // а не оставаясь на самом Debug-экране (он живёт внутри NavHost,
-        // то есть физически перекрывает эту Column, а не входит в неё).
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical))
-                .hazeSource(hazeState),
-        ) {
-            if (wide) {
-                // ── ПК: Files и Bells рядом, свайпа/пилла нет ───────────────
-                WideAppHeader(
+        // ── Нижний слой + затемнение + въезжающий экран дня ─────────────────
+        // Всё, что внутри underlay, уезжает влево и темнеет, когда сверху въезжает
+        // экран дня (см. ScreenPush.kt). Меню колледжей и debug-блюр ниже — вне слоя.
+        ScreenPushLayer(
+            state = hostPush,
+            underlay = {
+            // ── Единая шапка ("Расписание" ↔ "Звонки" через flip) ───────────────
+            // AppHeader всегда остаётся в композиции, а NavHost рисуется поверх него.
+            //
+            // .haze(hazeState) — ИСТОЧНИК для блюра — висит именно тут, на
+            // Column с шапкой+вкладками, а НЕ на корневом Box. Раньше было на
+            // корневом Box (оборачивал в т.ч. NavHost) — блюр молчал ВЕЗДЕ,
+            // даже на ярких цветных экранах, что не объяснялось низким
+            // контрастом. Подозрение: у каждого пункта назначения NavHost свой
+            // graphicsLayer для slide/fade-анимаций Navigation-Compose — это
+            // отдельный аппаратный слой, через который Haze на Android местами
+            // не может нормально прочитать контент. Плюс архитектурно шапке и
+            // будущей строке поиска и не нужно видеть, что творится внутри
+            // NavHost (Расписание/Настройки/Debug — это отдельные полноэкранные
+            // "поверх всего" экраны) — только вкладки Files/Bells. ВАЖНО для
+            // теста: проверять эффект надо, вернувшись на вкладку Files/Bells,
+            // а не оставаясь на самом Debug-экране (он живёт внутри NavHost,
+            // то есть физически перекрывает эту Column, а не входит в неё).
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical))
+                    .hazeSource(hazeState),
+            ) {
+                if (wide) {
+                    // ── ПК: Files и Bells рядом, свайпа/пилла нет ───────────────
+                    WideAppHeader(
+                        onSettingsClick = { navController.navigate(Screen.Settings.route) },
+                        switcher = collegeSwitcher,
+                    )
+                    Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            FilesScreen(
+                                onFileClick = { file -> scope.launch { hostPush.show(file) } },
+                                entranceTrigger = filesEntranceTrigger,
+                            )
+                        }
+                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                            BellsScreen(entranceTrigger = bellsEntranceTrigger)
+                        }
+                    }
+                } else {
+                AppHeader(
+                    activeRoute = activeTab,
                     onSettingsClick = { navController.navigate(Screen.Settings.route) },
                     switcher = collegeSwitcher,
                 )
-                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+
+                // ── Вкладки: Files и Bells всегда в композиции ──────────────────
+                // Раньше тут стоял BoxWithConstraints — он был нужен только ради
+                // maxWidth. Теперь ширина нужна ДО входа в scope (чтобы передать
+                // её в rememberSwipableProgress и повесить dragModifier на сам
+                // контейнер), поэтому вместо BoxWithConstraints — обычный Box с
+                // onSizeChanged, а ширина живёт в состоянии (объявлено выше).
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(bottom = 76.dp)
+                        .clipToBounds()
+                        .onSizeChanged { widthPx = it.width.toFloat() }
+                        .then(swipable.dragModifier),
+                ) {
+                    val progress = swipable.progress
+
+                    // Files — фоновый слой.
+                    val filesOffset = -widthPx * progress
+                    val filesScale =
+                        if (animMode == TabAnimMode.PARALLAX) {
+                            lerp(1f, 0.94f, progress)
+                        } else {
+                            1f
+                        }
+
+                    val filesAlpha =
+                        if (animMode == TabAnimMode.PARALLAX) {
+                            lerp(1f, 0.55f, progress)
+                        } else {
+                            1f
+                        }
+
+                    // Bells — передний слой.
+                    val bellsProgress =
+                        if (animMode == TabAnimMode.PARALLAX) {
+                            1f - (1f - progress).pow(parallaxPower)
+                        } else {
+                            progress
+                        }
+
+                    val bellsOffset = widthPx * (1f - bellsProgress)
+
+                    val bellsScale =
+                        if (animMode == TabAnimMode.PARALLAX) {
+                            lerp(0.96f, 1f, bellsProgress)
+                        } else {
+                            1f
+                        }
+
+                    val bellsAlpha =
+                        if (animMode == TabAnimMode.PARALLAX) {
+                            lerp(0.6f, 1f, bellsProgress)
+                        } else {
+                            1f
+                        }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                translationX = filesOffset
+                                scaleX = filesScale
+                                scaleY = filesScale
+                                alpha = filesAlpha
+                            },
+                    ) {
                         FilesScreen(
-                            onFileClick = { file, origin -> scope.launch { hostExpand.show(file, origin) } },
+                            onFileClick = { file -> scope.launch { hostPush.show(file) } },
                             entranceTrigger = filesEntranceTrigger,
                         )
                     }
-                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                translationX = bellsOffset
+                                scaleX = bellsScale
+                                scaleY = bellsScale
+                                alpha = bellsAlpha
+                            },
+                    ) {
                         BellsScreen(entranceTrigger = bellsEntranceTrigger)
                     }
                 }
-            } else {
-            AppHeader(
-                activeRoute = activeTab,
-                onSettingsClick = { navController.navigate(Screen.Settings.route) },
-                switcher = collegeSwitcher,
+                } // else (узкое окно)
+            }
+
+            // ── Плавающий пилл-навигатор Files/Bells ────────────────────────────
+            // Смонтирован ВСЕГДА (без if (showPill)) и физически лежит НИЖЕ
+            // NavHost по z-order — тот же принцип, что и с тумблером/шапкой в
+            // ScheduleHostScreen (см. историю правок там): раньше видимость
+            // была завязана на дискретное состояние навигации (showPill =
+            // !deepScreenOpen), которое переключается ТОЛЬКО в момент, когда
+            // navController.popBackStack() уже реально отработал — то есть
+            // ПОСЛЕ того как анимация закрытия (что живой свайп, что обычный
+            // tap по "назад") полностью доиграла. Из-за этого пилл-навигация
+            // резко "выскакивала" уже постфактум, хотя сам экран под NavHost
+            // к этому моменту давно был виден и проступал плавно. Теперь пилл
+            // всегда в дереве, и его естественно закрывает/открывает опаковый
+            // фон Schedule/Settings/DebugSettings, ровно синхронно с тем, как
+            // они уезжают — что при живом драге, что при обычном tap-transition
+            // самого NavHost (у него тот же slideOutHorizontally).
+            if (!wide) FloatingPillNav(
+                currentRoute = activeTab,
+                onNavigate = { route -> switchTab(route, animateEntrance = true) },
+                progress = swipable.progress,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 20.dp),
             )
 
-            // ── Вкладки: Files и Bells всегда в композиции ──────────────────
-            // Раньше тут стоял BoxWithConstraints — он был нужен только ради
-            // maxWidth. Теперь ширина нужна ДО входа в scope (чтобы передать
-            // её в rememberSwipableProgress и повесить dragModifier на сам
-            // контейнер), поэтому вместо BoxWithConstraints — обычный Box с
-            // onSizeChanged, а ширина живёт в состоянии (объявлено выше).
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(bottom = 76.dp)
-                    .clipToBounds()
-                    .onSizeChanged { widthPx = it.width.toFloat() }
-                    .then(swipable.dragModifier),
+            // ── Глубокие экраны: Schedule, Settings — Telegram-стиль слайда ─────
+            // Дим Files/Bells/пилла под живым свайп-дисмиссом Settings/групп.
+            // Лежит МЕЖДУ пиллом и NavHost — пилл затемняется вместе с вкладками,
+            // а едущее содержимое NavHost всегда рисуется поверх. См. DismissDimScrim.
+            // Пока глубокий экран открыт — дим следует за живым свайпом. Когда он
+            // закрыт (в т.ч. обычной кнопкой «назад» — тогда экран закрывается
+            // через popBackStack(), а не доигрывает свайп до progress = 1), дим
+            // принудительно плавно уводится в 0 — иначе в deepScreenDismissProgress
+            // оставался последний прогресс (0f у неоткрытого свайпа) и вкладки
+            // навсегда оставались затемнёнными.
+            val navDurationMs by AnimPrefs.navDurationMs.collectAsState()
+            val closeDimProgress = remember { Animatable(0f) }
+            LaunchedEffect(deepScreenOpen) {
+                if (deepScreenOpen) {
+                    closeDimProgress.snapTo(0f)
+                } else {
+                    deepScreenDismissProgress = 1f
+                    closeDimProgress.animateTo(1f, tween(navDurationMs, easing = FastOutSlowInEasing))
+                }
+            }
+            DismissDimScrim(
+                progress = if (deepScreenOpen) deepScreenDismissProgress
+                else maxOf(deepScreenDismissProgress, closeDimProgress.value),
+            )
+            NavHost(
+                navController = navController,
+                startDestination = TABS_PLACEHOLDER,
+                modifier = Modifier.fillMaxSize(),
+                enterTransition = {
+                    slideInHorizontally(
+                        initialOffsetX = { it },
+                        animationSpec = tween(
+                            navDurationMs,
+                            easing = FastOutSlowInEasing,
+                        ),
+                    ) + fadeIn(animationSpec = tween(navDurationMs - 60))
+                },
+                exitTransition = {
+                    slideOutHorizontally(
+                        targetOffsetX = { -it / 4 },
+                        animationSpec = tween(
+                            navDurationMs,
+                            easing = FastOutSlowInEasing,
+                        ),
+                    ) + fadeOut(animationSpec = tween(navDurationMs - 60))
+                },
+                popEnterTransition = {
+                    slideInHorizontally(
+                        initialOffsetX = { -it / 4 },
+                        animationSpec = tween(
+                            navDurationMs,
+                            easing = FastOutSlowInEasing,
+                        ),
+                    ) + fadeIn(animationSpec = tween(navDurationMs - 60))
+                },
+                popExitTransition = {
+                    slideOutHorizontally(
+                        targetOffsetX = { it },
+                        animationSpec = tween(
+                            navDurationMs,
+                            easing = FastOutSlowInEasing,
+                        ),
+                    ) + fadeOut(animationSpec = tween(navDurationMs - 60))
+                },
             ) {
-                val progress = swipable.progress
-
-                // Files — фоновый слой.
-                val filesOffset = -widthPx * progress
-                val filesScale =
-                    if (animMode == TabAnimMode.PARALLAX) {
-                        lerp(1f, 0.94f, progress)
-                    } else {
-                        1f
-                    }
-
-                val filesAlpha =
-                    if (animMode == TabAnimMode.PARALLAX) {
-                        lerp(1f, 0.55f, progress)
-                    } else {
-                        1f
-                    }
-
-                // Bells — передний слой.
-                val bellsProgress =
-                    if (animMode == TabAnimMode.PARALLAX) {
-                        1f - (1f - progress).pow(parallaxPower)
-                    } else {
-                        progress
-                    }
-
-                val bellsOffset = widthPx * (1f - bellsProgress)
-
-                val bellsScale =
-                    if (animMode == TabAnimMode.PARALLAX) {
-                        lerp(0.96f, 1f, bellsProgress)
-                    } else {
-                        1f
-                    }
-
-                val bellsAlpha =
-                    if (animMode == TabAnimMode.PARALLAX) {
-                        lerp(0.6f, 1f, bellsProgress)
-                    } else {
-                        1f
-                    }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            translationX = filesOffset
-                            scaleX = filesScale
-                            scaleY = filesScale
-                            alpha = filesAlpha
-                        },
-                ) {
-                    FilesScreen(
-                        onFileClick = { file, origin -> scope.launch { hostExpand.show(file, origin) } },
-                        entranceTrigger = filesEntranceTrigger,
-                    )
+                // Ничего не рисует — вкладки рисует BoxWithConstraints выше.
+                composable(TABS_PLACEHOLDER) {
+                    Box(Modifier.fillMaxSize())
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            translationX = bellsOffset
-                            scaleX = bellsScale
-                            scaleY = bellsScale
-                            alpha = bellsAlpha
-                        },
-                ) {
-                    BellsScreen(entranceTrigger = bellsEntranceTrigger)
+                composable(Screen.Settings.route) {
+                    // Инсеты применяет сам SettingsScreen — внутри свайпаемого слоя с фоном темы.
+                    Box(Modifier.fillMaxSize()) {
+                        SettingsScreen(
+                            onBack = { navController.popBackStack() },
+                            onNavigateToDebug = { navController.navigate(Screen.DebugSettings.route) },
+                            onDismissProgressChanged = { deepScreenDismissProgress = it },
+                        )
+                    }
+                }
+
+                composable(Screen.DebugSettings.route) {
+                    Box(Modifier.fillMaxSize()) {
+                        DebugSettingsScreen(
+                            onBack = { navController.popBackStack() },
+                        )
+                    }
                 }
             }
-            } // else (узкое окно)
-        }
 
-        // ── Плавающий пилл-навигатор Files/Bells ────────────────────────────
-        // Смонтирован ВСЕГДА (без if (showPill)) и физически лежит НИЖЕ
-        // NavHost по z-order — тот же принцип, что и с тумблером/шапкой в
-        // ScheduleHostScreen (см. историю правок там): раньше видимость
-        // была завязана на дискретное состояние навигации (showPill =
-        // !deepScreenOpen), которое переключается ТОЛЬКО в момент, когда
-        // navController.popBackStack() уже реально отработал — то есть
-        // ПОСЛЕ того как анимация закрытия (что живой свайп, что обычный
-        // tap по "назад") полностью доиграла. Из-за этого пилл-навигация
-        // резко "выскакивала" уже постфактум, хотя сам экран под NavHost
-        // к этому моменту давно был виден и проступал плавно. Теперь пилл
-        // всегда в дереве, и его естественно закрывает/открывает опаковый
-        // фон Schedule/Settings/DebugSettings, ровно синхронно с тем, как
-        // они уезжают — что при живом драге, что при обычном tap-transition
-        // самого NavHost (у него тот же slideOutHorizontally).
-        if (!wide) FloatingPillNav(
-            currentRoute = activeTab,
-            onNavigate = { route -> switchTab(route, animateEntrance = true) },
-            progress = swipable.progress,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 20.dp),
+            },
+            screen = { file, close, onDragProgress ->
+                ScheduleHostScreen(file = file, onBack = close, onDismissProgressChanged = onDragProgress)
+            },
         )
-
-        // ── Глубокие экраны: Schedule, Settings — Telegram-стиль слайда ─────
-        // Дим Files/Bells/пилла под живым свайп-дисмиссом Settings/групп.
-        // Лежит МЕЖДУ пиллом и NavHost — пилл затемняется вместе с вкладками,
-        // а едущее содержимое NavHost всегда рисуется поверх. См. DismissDimScrim.
-        // Пока глубокий экран открыт — дим следует за живым свайпом. Когда он
-        // закрыт (в т.ч. обычной кнопкой «назад» — тогда экран закрывается
-        // через popBackStack(), а не доигрывает свайп до progress = 1), дим
-        // принудительно плавно уводится в 0 — иначе в deepScreenDismissProgress
-        // оставался последний прогресс (0f у неоткрытого свайпа) и вкладки
-        // навсегда оставались затемнёнными.
-        val navDurationMs by AnimPrefs.navDurationMs.collectAsState()
-        val closeDimProgress = remember { Animatable(0f) }
-        LaunchedEffect(deepScreenOpen) {
-            if (deepScreenOpen) {
-                closeDimProgress.snapTo(0f)
-            } else {
-                deepScreenDismissProgress = 1f
-                closeDimProgress.animateTo(1f, tween(navDurationMs, easing = FastOutSlowInEasing))
-            }
-        }
-        DismissDimScrim(
-            progress = if (deepScreenOpen) deepScreenDismissProgress
-            else maxOf(deepScreenDismissProgress, closeDimProgress.value),
-        )
-        NavHost(
-            navController = navController,
-            startDestination = TABS_PLACEHOLDER,
-            modifier = Modifier.fillMaxSize(),
-            enterTransition = {
-                slideInHorizontally(
-                    initialOffsetX = { it },
-                    animationSpec = tween(
-                        navDurationMs,
-                        easing = FastOutSlowInEasing,
-                    ),
-                ) + fadeIn(animationSpec = tween(navDurationMs - 60))
-            },
-            exitTransition = {
-                slideOutHorizontally(
-                    targetOffsetX = { -it / 4 },
-                    animationSpec = tween(
-                        navDurationMs,
-                        easing = FastOutSlowInEasing,
-                    ),
-                ) + fadeOut(animationSpec = tween(navDurationMs - 60))
-            },
-            popEnterTransition = {
-                slideInHorizontally(
-                    initialOffsetX = { -it / 4 },
-                    animationSpec = tween(
-                        navDurationMs,
-                        easing = FastOutSlowInEasing,
-                    ),
-                ) + fadeIn(animationSpec = tween(navDurationMs - 60))
-            },
-            popExitTransition = {
-                slideOutHorizontally(
-                    targetOffsetX = { it },
-                    animationSpec = tween(
-                        navDurationMs,
-                        easing = FastOutSlowInEasing,
-                    ),
-                ) + fadeOut(animationSpec = tween(navDurationMs - 60))
-            },
-        ) {
-            // Ничего не рисует — вкладки рисует BoxWithConstraints выше.
-            composable(TABS_PLACEHOLDER) {
-                Box(Modifier.fillMaxSize())
-            }
-
-            composable(Screen.Settings.route) {
-                // Инсеты применяет сам SettingsScreen — внутри свайпаемого слоя с фоном темы.
-                Box(Modifier.fillMaxSize()) {
-                    SettingsScreen(
-                        onBack = { navController.popBackStack() },
-                        onNavigateToDebug = { navController.navigate(Screen.DebugSettings.route) },
-                        onDismissProgressChanged = { deepScreenDismissProgress = it },
-                    )
-                }
-            }
-
-            composable(Screen.DebugSettings.route) {
-                Box(Modifier.fillMaxSize()) {
-                    DebugSettingsScreen(
-                        onBack = { navController.popBackStack() },
-                    )
-                }
-            }
-        }
-
-        // ── Экран дня: вырастает из карточки на весь экран ──────────────────
-        // Поверх вкладок, пилла и NavHost, но ниже меню колледжей.
-        ScreenExpandOverlay(hostExpand) { file, close ->
-            ScheduleHostScreen(file = file, onBack = close)
-        }
 
         // ── DEBUG: полноэкранный блюр поверх вкладок Files/Bells ────────────
         // Перф-щуп перед тем, как тащить frosted-glass конкретно в шапку/бар

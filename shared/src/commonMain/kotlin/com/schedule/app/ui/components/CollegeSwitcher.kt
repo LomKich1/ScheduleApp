@@ -106,10 +106,9 @@ private val SHEET_MARGIN = 24.dp
 private val SHEET_CORNER = 28.dp
 private val ANCHOR_CORNER = 8.dp
 
-// Длительность, кривые и дуга траектории — общие для меню колледжей и для экрана,
-// раскрывающегося из карточки дня (см. ScreenExpand.kt): один источник правды,
-// чтобы обе анимации всегда оставались «одной и той же». Крутить — там же ниже.
-// Это главное, что нужно менять, если анимация кажется быстрой/резкой.
+// Длительность, кривые и дуга траектории анимации меню — главное, что нужно менять,
+// если она кажется быстрой/резкой. (Экран дня въезжает по своим параметрам — см.
+// ScreenPush.kt: у него не «раскрытие из иконки», а слайд справа.)
 internal const val ContainerOpenMs = 720
 internal const val ContainerCloseMs = 440
 internal val ContainerOpenEasing: Easing = FastOutExtraSlowInEasing        // «extra slow» хвост, как в приложениях Google
