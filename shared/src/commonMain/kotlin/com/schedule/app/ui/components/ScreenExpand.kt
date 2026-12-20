@@ -1,6 +1,8 @@
 package com.schedule.app.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -47,16 +49,20 @@ import kotlin.math.roundToInt
 
 // ─── Экран, раскрывающийся из карточки на весь экран ─────────────────────────
 //
-// Та же анимация, что у меню выбора колледжа (см. CollegeSwitcher.kt), только
+// Родственник анимации меню выбора колледжа (см. CollegeSwitcher.kt), только
 // растёт не маленькое окно в центре, а ВЕСЬ экран — из карточки дня в списке
 // файлов. Закрытие — та же анимация в обратную сторону: экран сжимается обратно
-// в карточку. Жеста «смахнуть вправо» для выхода больше нет: закрывают стрелкой
+// в карточку. Открытие у экрана своё, помягче, чем у меню: кривая «extra slow in» из
+// меню на весь экран выглядела резко (две трети движения за первые 150 мс), поэтому
+// здесь дольше и со спокойным стартом, а углы «круглее» (см. ScreenOpenMs ниже).
+// Жеста «смахнуть вправо» для выхода больше нет: закрывают стрелкой
 // «назад» в шапке или системной кнопкой/жестом «назад».
 //
 // Как устроено (повторяет меню колледжей):
 //  • Вся анимация — ОДИН прогресс [ScreenExpandState.progress] (0 — карточка в
-//    списке, 1 — экран на весь экран), tween по тем же кривым и с теми же
-//    длительностями (ContainerOpenMs/… в CollegeSwitcher.kt), без перелёта.
+//    списке, 1 — экран на весь экран), tween без перелёта. Открытие — своя кривая
+//    и длительность (ScreenOpenMs/ScreenOpenEasing), закрытие — те же, что у меню
+//    колледжей (ContainerCloseMs/… в CollegeSwitcher.kt).
 //  • Границы карточки берутся в координатах окна при тапе ([ExpandOrigin]).
 //    Видимая часть — скруглённый прямоугольник, который растёт от границ карточки
 //    до всего экрана; левый верхний угол идёт по дуге (X опережает, Y отстаёт).
@@ -68,6 +74,20 @@ import kotlin.math.roundToInt
 //    На закрытии всё то же самое наоборот, поэтому карточка «собирается» обратно.
 //  • Скругление углов стартует с настоящих углов карточки (они разные у первой,
 //    средних и последней карточки группы) и к концу уходит в 0.
+
+// ── Параметры открытия экрана (главное, что крутить, если анимация не нравится) ──
+
+/** Сколько длится раскрытие (мс). У меню колледжей — 720, но оно маленькое. */
+internal const val ScreenOpenMs = 1000
+
+/**
+ * Кривая раскрытия: спокойный старт и долгий мягкий хвост. К 200 мс набирается
+ * ~17% пути, к 400 мс ~64%, к 600 мс ~88% — вместо прежних 81% за 200 мс.
+ */
+internal val ScreenOpenEasing: Easing = CubicBezierEasing(0.35f, 0f, 0.2f, 1f)
+
+/** Насколько «набухают» углы в середине пути (с реальных углов карточки до этого значения). */
+private val ScreenExpandPeakCorner = 32.dp
 
 /** Откуда растёт экран: границы карточки в окне + её место в сгруппированном списке. */
 @Immutable
@@ -99,7 +119,7 @@ class ScreenExpandState(initialProgress: Float = 0f) {
         visible = true
         open = true
         val left = 1f - progress.value
-        progress.animateTo(1f, tween((ContainerOpenMs * left).toInt().coerceAtLeast(160), easing = ContainerOpenEasing))
+        progress.animateTo(1f, tween((ScreenOpenMs * left).toInt().coerceAtLeast(160), easing = ScreenOpenEasing))
     }
 
     suspend fun hide() {
@@ -247,13 +267,19 @@ private fun ScreenExpandContent(
             val w = lerp(anchor.width, maxW.toFloat(), p).coerceAtLeast(1f)
             val h = lerp(anchor.height, maxH.toFloat(), p).coerceAtLeast(1f)
 
-            // Настоящие углы карточки (у крайних карточек группы они крупнее) → 0.
+            // Углы: с настоящих углов карточки (у крайних карточек группы они крупнее) быстро
+            // «набухают» до ScreenExpandPeakCorner — пока слой растёт, он остаётся круглым,
+            // а не становится острым прямоугольником, — и только к самому концу уходят в 0,
+            // чтобы на полном экране были прямые углы.
             val outer = GroupedOuterCorner.toPx()
             val inner = GroupedInnerCorner.toPx()
             val startTop = if (origin.index == 0) outer else inner
             val startBottom = if (origin.index == origin.count - 1) outer else inner
-            val radiusTop = lerp(startTop, 0f, p)
-            val radiusBottom = lerp(startBottom, 0f, p)
+            val peak = ScreenExpandPeakCorner.toPx()
+            val bulge = smoothStep(p / 0.35f)                 // 0 → 1: скругление нарастает
+            val flatten = 1f - smoothStep((p - 0.7f) / 0.3f)  // 1 → 0: к финалу углы исчезают
+            val radiusTop = lerp(startTop, peak, bulge) * flatten
+            val radiusBottom = lerp(startBottom, peak, bulge) * flatten
 
             // Лёгкая тень в середине пути, чтобы растущий слой отделялся от списка;
             // в начале и в конце — ноль (нет «ореола» вокруг карточки и вокруг экрана).
@@ -287,6 +313,12 @@ private fun ScreenExpandContent(
             }
         }
     }
+}
+
+/** Сглаженная ступенька 0 → 1 (без рывков на концах); вне [0, 1] — зажимается. */
+private fun smoothStep(x: Float): Float {
+    val t = x.coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
 }
 
 /** Скруглённый прямоугольник заданного размера в левом верхнем углу слоя; верхние и нижние углы — разные. */
