@@ -33,6 +33,8 @@ import org.jetbrains.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.schedule.app.data.prefs.AppPrefs
+import com.schedule.app.ui.components.HeaderBottomRaise
+import com.schedule.app.ui.navigation.rememberNavPillBottomPadding
 import com.schedule.app.ui.components.PairNumberBadge
 import com.schedule.app.data.model.BellSlot
 import com.schedule.app.data.model.BellVariant
@@ -112,10 +114,12 @@ private fun BellsContent(
     ) {
         // Шапка переехала на уровень AppScaffold (единый AppHeader), а строка с
         // текущим временем и подписи секции убраны — остаются только табы и карточки.
-        Spacer(Modifier.height(14.dp))
+        val hasTabs = table.variants.size > 1
 
         // ── Переключатель вариантов (если он у колледжа один — прячем) ─────
-        if (table.variants.size > 1) {
+        if (hasTabs) {
+            // + HeaderBottomRaise: шапка стала короче на столько же, табы стоят там же.
+            Spacer(Modifier.height(14.dp + HeaderBottomRaise))
             BellDayTabs(
                 variants     = table.variants,
                 selected     = selected,
@@ -130,7 +134,13 @@ private fun BellsContent(
         val entranceEnabled by AppPrefs.listEntranceAnim.collectAsState()
 
         LazyColumn(
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+            // Без табов отступ сверху — внутри списка (как на экране файлов), чтобы карточки
+            // уходили под шапку выше. Снизу — запас под панель навигации: список идёт под неё.
+            contentPadding = PaddingValues(
+                start = 16.dp, end = 16.dp,
+                top = if (hasTabs) 4.dp else 18.dp + HeaderBottomRaise,
+                bottom = 4.dp + rememberNavPillBottomPadding(),
+            ),
             verticalArrangement = Arrangement.spacedBy(GroupedListGap),
         ) {
             itemsIndexed(periods, key = { index, _ -> index }) { index, _ ->

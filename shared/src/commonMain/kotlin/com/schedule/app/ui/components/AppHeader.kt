@@ -25,8 +25,32 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.schedule.app.ui.navigation.Screen
+
+// ─── Нижняя граница шапки ─────────────────────────────────────────────────────
+//
+// Шапка сообщает родителю, что она ниже НА [HeaderBottomRaise] короче, чем на
+// самом деле: само содержимое (название, иконки) стоит ровно там же, где стояло,
+// а список под шапкой начинается на столько же выше — линия, по которой
+// прокручиваемые карточки скрываются под шапкой, поднимается. Нижние dp шапки при
+// этом просто «вылезают» за её границу и рисуются под списком (в них пусто: кнопки
+// шапки заканчиваются на 56dp от верха, а высота шапки — 64dp).
+// Чтобы линия поднялась ещё выше или опустилась — меняется одно это число.
+
+/** Высота шапки (стандартный TopAppBar). */
+internal val HeaderHeight = 64.dp
+
+/** На сколько шапка «короче» для родителя. Не больше 8dp: ниже начинаются кнопки шапки. */
+internal val HeaderBottomRaise = 6.dp
+
+private fun Modifier.raiseBottomEdge(by: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val cut = by.roundToPx().coerceIn(0, placeable.height)
+    layout(placeable.width, placeable.height - cut) { placeable.place(0, 0) }
+}
 
 // ─── Единая шапка приложения (Material 3 TopAppBar) ───────────────────────────
 //
@@ -45,6 +69,7 @@ fun AppHeader(
     val title = if (activeRoute == Screen.Files.route) "Расписание" else "Звонки"
 
     TopAppBar(
+        modifier = Modifier.raiseBottomEdge(HeaderBottomRaise),
         title = {
             // Иконка колледжа — кнопка (см. CollegeSwitcher.kt). Область нажатия
             // 48dp, поэтому блок сдвинут на -12dp (иконка стоит там же, где стояла),
@@ -91,8 +116,9 @@ fun WideAppHeader(
 ) {
     Row(
         modifier = Modifier
+            .raiseBottomEdge(HeaderBottomRaise)
             .fillMaxWidth()
-            .height(64.dp)
+            .height(HeaderHeight)
             .background(MaterialTheme.colorScheme.background),
         verticalAlignment = Alignment.CenterVertically,
     ) {

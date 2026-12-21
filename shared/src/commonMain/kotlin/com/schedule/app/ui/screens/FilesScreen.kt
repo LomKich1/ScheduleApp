@@ -15,6 +15,8 @@ import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import com.schedule.app.ui.components.HeaderBottomRaise
+import com.schedule.app.ui.navigation.rememberNavPillBottomPadding
 import com.schedule.app.ui.components.CenteredLoading
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -105,10 +107,10 @@ fun FilesScreen(
         // Шапка ("Расписание" + значок колледжа + кнопка настроек) переехала
         // на уровень AppScaffold в единый AppHeader — общий для Files/Bells,
         // с flip-переходом названия при переключении вкладок. Тут её больше
-        // нет; дата и подпись секции убраны — остаётся только список, поэтому
-        // тут просто небольшой отступ.
-        Spacer(Modifier.height(14.dp))
-
+        // нет; дата и подпись секции убраны — остаётся только список. Отступ сверху
+        // раньше был отдельной «распоркой» (список начинался под ней и обрезался по
+        // её низу); теперь он внутри списка (contentPadding), поэтому карточки при
+        // прокрутке уходят выше — до самой нижней границы шапки.
         val pullState = rememberPullToRefreshState()
 
         PullToRefreshBox(
@@ -162,7 +164,14 @@ private fun FilesList(
     // к верху, независимо от количества файлов — по правке дизайнера.
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        // Сверху: прежние 14dp «распорки» + 4dp + HeaderBottomRaise (шапка стала короче
+        // на столько же) — первая карточка стоит там же, где стояла. Снизу: запас под
+        // панель навигации — список уходит под неё до конца экрана.
+        contentPadding = PaddingValues(
+            start = 16.dp, end = 16.dp,
+            top = 18.dp + HeaderBottomRaise,
+            bottom = 4.dp + rememberNavPillBottomPadding(),
+        ),
         verticalArrangement = Arrangement.spacedBy(GroupedListGap),
     ) {
         itemsIndexed(files, key = { _, file -> file.name }) { index, file ->

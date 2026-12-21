@@ -1,5 +1,10 @@
 package com.schedule.app.ui.navigation
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.unit.Dp
+import com.schedule.app.ui.components.LocalWideLayout
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -338,3 +343,20 @@ fun FloatingPillNav(
         }
     }
 }
+
+// ─── Запас под плавающую панель ───────────────────────────────────────────────
+//
+// Списки Files/Bells тянутся до самого низа экрана и уходят ПОД панель — фона
+// под панелью нет, закрывает их только сама капсула. Чтобы последний элемент
+// можно было прокрутить выше капсулы, у списков снизу оставляется запас на её
+// высоту. 76dp = капсула (56dp) + отступ от жестовой полосы (20dp, см.
+// AppScaffold); инсет самой жестовой полосы добавляется отдельно.
+
+/** Высота, которую панель навигации занимает над жестовой полосой. */
+internal val NavPillClearance = 76.dp
+
+/** Нижний отступ списка, чтобы его конец можно было прокрутить выше панели. На ПК панели нет — запаса нет. */
+@Composable
+internal fun rememberNavPillBottomPadding(): Dp =
+    if (LocalWideLayout.current) 0.dp
+    else NavPillClearance + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()

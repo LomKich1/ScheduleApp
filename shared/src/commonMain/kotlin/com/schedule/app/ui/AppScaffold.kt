@@ -237,7 +237,15 @@ private fun AppScaffoldBody(wide: Boolean) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Vertical))
+                    // Узкий экран: нижнего инсета тут нет — вкладки тянутся до самого низа,
+                    // под панель навигации и жестовую полосу (фона под ними нет, закрывает
+                    // список только сама капсула). Запас снизу задан в самих списках
+                    // (rememberNavPillBottomPadding). На ПК панели нет — инсеты как прежде.
+                    .windowInsetsPadding(
+                        WindowInsets.systemBars.only(
+                            if (wide) WindowInsetsSides.Vertical else WindowInsetsSides.Top
+                        )
+                    )
                     .hazeSource(hazeState),
             ) {
                 if (wide) {
@@ -274,7 +282,6 @@ private fun AppScaffoldBody(wide: Boolean) {
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(bottom = 76.dp)
                         .clipToBounds()
                         .onSizeChanged { widthPx = it.width.toFloat() }
                         .then(swipable.dragModifier),
