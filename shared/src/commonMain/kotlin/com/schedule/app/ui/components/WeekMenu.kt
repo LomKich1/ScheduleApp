@@ -65,7 +65,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
-import com.schedule.app.data.model.College
 import com.schedule.app.data.model.WeekOption
 import com.schedule.app.data.prefs.AppPrefs
 import com.schedule.app.data.prefs.WeekSelection
@@ -97,8 +96,7 @@ import kotlin.math.min
 //     «Через 2 недели») и диапазон дат; у выбранной — заливка и галочка. Панель
 //     открывается уже прокрученной к выбранной (или к текущей) неделе, строкой выше
 //     видна «прошлая» — чтобы было понятно, что список листается.
-//  4. У СаМеК внизу сноска «Будущие недели недоступны»; в списке у них только те
-//     недели, для которых на диске есть файлы.
+//  4. У СаМеК в списке только те недели, для которых на диске есть файлы.
 //
 // Почему экран файлов не ломается
 // ───────────────────────────────
@@ -106,11 +104,10 @@ import kotlin.math.min
 // списка она не участвует. Выбор недели лишь пишет число в WeekSelection; список
 // перезагружается FilesViewModel'ю.
 
-private val SHEET_MAX_WIDTH = 360.dp
-private val SHEET_MARGIN = 16.dp
-private val SHEET_CORNER = 28.dp
+// Ширина, высота и положение окна — ровно как у меню колледжей (общие константы в
+// CollegeSwitcher.kt; высота измеряется по невидимой копии его окна). Список недель
+// внутри фиксированной высоты просто листается.
 private val SHEET_HEADER_HEIGHT = 56.dp
-private const val SHEET_MAX_HEIGHT_FRACTION = 0.72f
 
 private val PILL_HEIGHT = 40.dp
 private val PILL_ICON = 20.dp
@@ -250,7 +247,6 @@ private fun WeekMenuContent(state: WeekMenuState) {
                     state = state,
                     options = options,
                     selected = selected,
-                    college = college,
                     onPick = { offset ->
                         WeekSelection.select(offset)
                         scope.launch {
@@ -266,6 +262,8 @@ private fun WeekMenuContent(state: WeekMenuState) {
                     tint = scheme.onSurface,
                     modifier = Modifier.fillMaxSize(),
                 )
+                // child 2 — невидимая копия окна меню колледжей: измеряется, но не размещается
+                CollegeSheetForMeasure()
             },
         ) { measurables, constraints ->
             val p = state.progress.value.coerceIn(0f, 1f)
@@ -273,29 +271,27 @@ private fun WeekMenuContent(state: WeekMenuState) {
 
             val maxW = constraints.maxWidth
             val maxH = constraints.maxHeight
-            val margin = SHEET_MARGIN.roundToPx()
-            val targetW = min(maxW - 2 * margin, SHEET_MAX_WIDTH.roundToPx()).coerceAtLeast(0)
+            val margin = ContainerSheetMargin.roundToPx()
+            val targetW = min(maxW - 2 * margin, ContainerSheetMaxWidth.roundToPx()).coerceAtLeast(0)
 
-            val sheet = measurables[0].measure(
+            // Высота — ровно как у окна меню колледжей: оно меряется с теми же ограничениями.
+            val collegeSheet = measurables[2].measure(
                 Constraints(
                     minWidth = targetW, maxWidth = targetW,
-                    minHeight = 0, maxHeight = (maxH * SHEET_MAX_HEIGHT_FRACTION).toInt().coerceAtLeast(0),
+                    minHeight = 0, maxHeight = (maxH - 2 * margin).coerceAtLeast(0),
                 )
             )
-            val targetH = sheet.height
+            val targetH = collegeSheet.height
+            val sheet = measurables[0].measure(Constraints.fixed(targetW, targetH))
 
             // Иконка измеряется ОДИН раз в целевом размере; дальше только scale слоя.
             val iconBase = SHEET_ICON.roundToPx()
             val icon = measurables[1].measure(Constraints.fixed(iconBase, iconBase))
 
-            // Панель встаёт правым краем на правый край пилюли и верхом на её верх —
-            // пилюля «превращается» в шапку панели. От краёв экрана держим отступ.
-            val minLeft = margin.toFloat()
-            val maxLeft = (maxW - margin - targetW).toFloat().coerceAtLeast(minLeft)
-            val targetLeft = (anchor.right - targetW).coerceIn(minLeft, maxLeft)
-            val targetTop = anchor.top
-                .coerceAtMost((maxH - margin - targetH).toFloat())
-                .coerceAtLeast(margin.toFloat())
+            // Положение — как у меню колледжей: по центру по ширине, а по высоте верхняя
+            // граница на той же отметке (ContainerSheetTopBias от свободного места).
+            val targetLeft = (maxW - targetW) / 2f
+            val targetTop = (maxH - targetH) * ContainerSheetTopBias
 
             // Дуга: X опережает прогресс (ease-out), Y отстаёт (ease-in) — как у меню колледжей.
             val px = lerp(p, 1f - (1f - p) * (1f - p), ContainerArc)
@@ -305,7 +301,7 @@ private fun WeekMenuContent(state: WeekMenuState) {
             val top = lerp(anchor.top, targetTop, py)
             val w = lerp(anchor.width, targetW.toFloat(), p).coerceAtLeast(1f)
             val h = lerp(anchor.height, targetH.toFloat(), p).coerceAtLeast(1f)
-            val radius = lerp(anchor.height / 2f, SHEET_CORNER.toPx(), p)   // капсула → скруглённая панель
+            val radius = lerp(anchor.height / 2f, ContainerSheetCorner.toPx(), p)   // капсула → скруглённая панель
             val shadow = 18.dp.toPx() * p
 
             // Иконка: из своего места в пилюле — на своё место в шапке панели; всё
@@ -354,7 +350,6 @@ private fun WeekSheet(
     state: WeekMenuState,
     options: List<WeekOption>,
     selected: Int?,
-    college: College,
     onPick: (Int?) -> Unit,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -388,7 +383,7 @@ private fun WeekSheet(
         // сразу при закрытии — иначе оно «ползёт» вместе с рамкой.
         Column(
             modifier = Modifier
-                .weight(1f, fill = false)
+                .weight(1f)
                 .graphicsLayer { alpha = ((state.progress.value - 0.6f) / 0.35f).coerceIn(0f, 1f) },
         ) {
             Box(modifier = Modifier.padding(horizontal = 12.dp)) {
@@ -404,7 +399,7 @@ private fun WeekSheet(
 
             LazyColumn(
                 state = listState,
-                modifier = Modifier.weight(1f, fill = false),
+                modifier = Modifier.weight(1f),
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(GroupedListGap),
             ) {
@@ -418,9 +413,6 @@ private fun WeekSheet(
                 }
                 if (options.isEmpty()) {
                     item { Footnote("Нет доступных недель") }
-                }
-                if (college == College.CAMEK) {
-                    item { Footnote("Будущие недели для СаМеК недоступны") }
                 }
             }
         }

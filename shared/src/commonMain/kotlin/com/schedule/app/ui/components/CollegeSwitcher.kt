@@ -101,9 +101,13 @@ import kotlin.math.roundToInt
 
 private val ICON_TARGET_SIZE = 72.dp
 private val ICON_TOP_PAD = 28.dp
-private val SHEET_MAX_WIDTH = 380.dp
-private val SHEET_MARGIN = 24.dp
-private val SHEET_CORNER = 28.dp
+// Геометрия окна — общая с меню недель (см. WeekMenu.kt): оба меню открываются в одном
+// и том же прямоугольнике, поэтому числа лежат здесь, а не в каждом файле своё.
+internal val ContainerSheetMaxWidth = 380.dp
+internal val ContainerSheetMargin = 24.dp
+internal val ContainerSheetCorner = 28.dp
+/** Доля свободной высоты над окном: 0 — прижато к верху, 0.5 — ровно по центру. */
+internal const val ContainerSheetTopBias = 0.46f
 private val ANCHOR_CORNER = 8.dp
 
 // Длительность, кривые и дуга траектории анимации меню — главное, что нужно менять,
@@ -301,8 +305,8 @@ private fun CollegeSwitcherContent(state: CollegeSwitcherState) {
 
             val maxW = constraints.maxWidth
             val maxH = constraints.maxHeight
-            val margin = SHEET_MARGIN.roundToPx()
-            val targetW = min(maxW - 2 * margin, SHEET_MAX_WIDTH.roundToPx()).coerceAtLeast(0)
+            val margin = ContainerSheetMargin.roundToPx()
+            val targetW = min(maxW - 2 * margin, ContainerSheetMaxWidth.roundToPx()).coerceAtLeast(0)
 
             val sheet = measurables[0].measure(
                 Constraints(
@@ -322,10 +326,10 @@ private fun CollegeSwitcherContent(state: CollegeSwitcherState) {
 
             // Всё в float — без округления до пикселей.
             val left = lerp(anchor.left, (maxW - targetW) / 2f, px)
-            val top = lerp(anchor.top, (maxH - targetH) * 0.46f, py)
+            val top = lerp(anchor.top, (maxH - targetH) * ContainerSheetTopBias, py)
             val w = lerp(anchor.width, targetW.toFloat(), p).coerceAtLeast(1f)
             val h = lerp(anchor.height, targetH.toFloat(), p).coerceAtLeast(1f)
-            val radius = lerp(ANCHOR_CORNER.toPx(), SHEET_CORNER.toPx(), p)
+            val radius = lerp(ANCHOR_CORNER.toPx(), ContainerSheetCorner.toPx(), p)
             val shadow = 18.dp.toPx() * p
 
             val iconTarget = ICON_TARGET_SIZE.toPx()
@@ -365,6 +369,15 @@ private class RevealShape(
 }
 
 // ─── Содержимое окна ─────────────────────────────────────────────────────────
+
+/**
+ * Невидимая копия окна меню — только чтобы измерить её высоту: меню недель берёт
+ * ровно такую же (см. WeekMenu.kt). Никогда не размещается и не рисуется.
+ */
+@Composable
+internal fun CollegeSheetForMeasure() {
+    CollegeSheet(state = remember { CollegeSwitcherState() }, selected = College.CAMEK, onPick = {})
+}
 
 @Composable
 private fun CollegeSheet(
