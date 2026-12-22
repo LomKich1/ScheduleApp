@@ -43,6 +43,8 @@ import com.schedule.app.data.prefs.AppPrefs
 import com.schedule.app.data.prefs.TabAnimMode
 import com.schedule.app.ui.components.AppHeader
 import com.schedule.app.ui.components.CollegeSwitcherOverlay
+import com.schedule.app.ui.components.WeekMenuOverlay
+import com.schedule.app.ui.components.WeekMenuState
 import com.schedule.app.ui.components.CollegeSwitcherState
 import com.schedule.app.ui.components.LocalWideLayout
 import com.schedule.app.ui.components.WIDE_LAYOUT_MIN_WIDTH
@@ -171,6 +173,9 @@ private fun AppScaffoldBody(wide: Boolean) {
     // Меню выбора колледжа, вырастающее из иконки в шапке (см. CollegeSwitcher.kt).
     val collegeSwitcher = remember { CollegeSwitcherState() }
 
+    // Меню недель: пилюля в шапке экрана файлов и панель, раскрывающаяся из неё (см. WeekMenu.kt).
+    val weekMenu = remember { WeekMenuState() }
+
     // Экран дня (Ученики/Преподаватели) въезжает справа поверх списка файлов
     // (см. ScreenPush.kt): нижний слой уезжает влево и темнеет, экран можно
     // утащить пальцем назад. В NavHost он больше не живёт.
@@ -253,6 +258,7 @@ private fun AppScaffoldBody(wide: Boolean) {
                     WideAppHeader(
                         onSettingsClick = { navController.navigate(Screen.Settings.route) },
                         switcher = collegeSwitcher,
+                        weekMenu = weekMenu,
                     )
                     Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -270,6 +276,7 @@ private fun AppScaffoldBody(wide: Boolean) {
                     activeRoute = activeTab,
                     onSettingsClick = { navController.navigate(Screen.Settings.route) },
                     switcher = collegeSwitcher,
+                    weekMenu = weekMenu,
                 )
 
                 // ── Вкладки: Files и Bells всегда в композиции ──────────────────
@@ -501,7 +508,8 @@ private fun AppScaffoldBody(wide: Boolean) {
             )
         }
 
-        // ── Меню колледжа — ПОСЛЕДНИМ, поверх всего (и шапки, и пилла) ──────
+        // ── Меню недель и меню колледжа — ПОСЛЕДНИМИ, поверх всего (и шапки, и пилла) ──
+        WeekMenuOverlay(weekMenu)
         CollegeSwitcherOverlay(collegeSwitcher)
     }
 }

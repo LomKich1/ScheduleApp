@@ -11,6 +11,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -65,6 +71,7 @@ fun AppHeader(
     activeRoute: String,
     onSettingsClick: () -> Unit,
     switcher: CollegeSwitcherState,
+    weekMenu: WeekMenuState,
 ) {
     val title = if (activeRoute == Screen.Files.route) "Расписание" else "Звонки"
 
@@ -87,6 +94,15 @@ fun AppHeader(
             }
         },
         actions = {
+            // Пилюля выбора недели — только на экране файлов; на «Звонках» (там расписание
+            // не по неделям) плавно сворачивается вместе со сменой названия.
+            AnimatedVisibility(
+                visible = activeRoute == Screen.Files.route,
+                enter = fadeIn() + expandHorizontally(),
+                exit = fadeOut() + shrinkHorizontally(),
+            ) {
+                WeekPill(weekMenu, Modifier.padding(end = 4.dp))
+            }
             SettingsButton(onSettingsClick) {
                 Icon(
                     imageVector = Icons.Outlined.Settings,
@@ -113,6 +129,7 @@ fun AppHeader(
 fun WideAppHeader(
     onSettingsClick: () -> Unit,
     switcher: CollegeSwitcherState,
+    weekMenu: WeekMenuState,
 ) {
     Row(
         modifier = Modifier
@@ -134,6 +151,9 @@ fun WideAppHeader(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.offset(x = (-12).dp),
             )
+            // Выбор недели — над списком файлов, в конце левой колонки.
+            Spacer(Modifier.weight(1f))
+            WeekPill(weekMenu, Modifier.padding(end = 16.dp))
         }
         Row(
             modifier = Modifier.weight(1f).padding(start = 16.dp, end = 4.dp),

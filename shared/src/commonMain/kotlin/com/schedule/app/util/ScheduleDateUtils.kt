@@ -1,6 +1,7 @@
 package com.schedule.app.util
 
 import com.schedule.app.data.model.ScheduleFile
+import kotlinx.datetime.LocalDate
 
 // ─── Разбор имени файла "26.06.2026 ПЯТНИЦА.doc" ────────────────────────────
 // Реальный формат файлов с Я.Диска: dd.MM.yyyy ДЕНЬ.doc (точки + пробел)
@@ -46,3 +47,17 @@ fun scheduleFileFromName(name: String, downloadUrl: String): ScheduleFile? {
         isToday     = isToday,
     )
 }
+
+private val FILE_ISO_DATE = Regex("""(\d{4}-\d{2}-\d{2})$""")
+private val FILE_DMY_DATE = Regex("""(\d{1,2})\.(\d{1,2})\.(\d{4})""")
+
+/**
+ * Полная дата файла-дня или null, если определить не вышло. БРСО и ПГУТИ кладут
+ * дату в конец адреса («brso:2026-12-18»), у СаМеК она в имени файла.
+ */
+fun scheduleFileDate(file: ScheduleFile): LocalDate? = runCatching {
+    FILE_ISO_DATE.find(file.downloadUrl)?.let { return@runCatching LocalDate.parse(it.groupValues[1]) }
+    FILE_DMY_DATE.find(file.name)?.let {
+        LocalDate(it.groupValues[3].toInt(), it.groupValues[2].toInt(), it.groupValues[1].toInt())
+    }
+}.getOrNull()

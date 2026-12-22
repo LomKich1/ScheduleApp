@@ -4,6 +4,11 @@ import com.schedule.app.util.Logger
 import com.schedule.app.data.model.College
 import com.schedule.app.data.model.ScheduleFile
 import com.schedule.app.data.remote.YandexDiskApi
+import com.schedule.app.data.model.WeekOption
+import com.schedule.app.util.scheduleFileDate
+import com.schedule.app.util.weekOffsetOf
+import com.schedule.app.util.weekRangeLabel
+import com.schedule.app.util.weekTitle
 import com.schedule.app.util.scheduleFileFromName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -25,28 +30,53 @@ object ScheduleRepository {
     private fun withDebugFile(files: List<ScheduleFile>): List<ScheduleFile> =
         DebugFileStore.injectedFile?.let { debugFile -> listOf(debugFile) + files } ?: files
 
+    /**
+     * Недели, которые можно выбрать в меню недель, от старых к новым.
+     * БРСО и ПГУТИ отдают расписание на любую дату — берём 8 недель назад и 4 вперёд.
+     * У СаМеК расписание — файлы на диске: выбираются только те недели, для которых
+     * файлы есть (будущих недель там нет, прошлые — пока файлы лежат на диске).
+     */
+    fun weekOptions(college: College): List<WeekOption> {
+        val offsets: List<Int> = when (college) {
+            College.SSEU, College.PSUTI -> (-8..4).toList()
+            College.CAMEK -> cachedFiles
+                .mapNotNull { f -> scheduleFileDate(f)?.let { weekOffsetOf(it) } }
+                .distinct()
+                .sorted()
+        }
+        return offsets.map { WeekOption(it, weekTitle(it), weekRangeLabel(it)) }
+    }
+
     suspend fun getFiles(
         publicKey: String,
         forceRefresh: Boolean = false,
         college: College = College.CAMEK,
+        // null — обычный список; число — смещение выбранной недели (см. WeekSelection).
+        weekOffset: Int? = null,
     ): List<ScheduleFile> = withContext(Dispatchers.Default) {
 
         // БРСО и ПГУТИ: дни считаются по календарю, в сеть не ходим (см. BrsoRepository,
         // PsutiRepository).
         if (college == College.SSEU) {
             lastSource = "БРСО"
-            return@withContext withDebugFile(BrsoRepository.days())
+            return@withContext withDebugFile(BrsoRepository.days(weekOffset))
         }
         if (college == College.PSUTI) {
             lastSource = "ПГУТИ"
-            return@withContext withDebugFile(PsutiRepository.days())
+            return@withContext withDebugFile(PsutiRepository.days(weekOffset))
         }
 
-        Logger.d(TAG, "getFiles() publicKey='$publicKey' forceRefresh=$forceRefresh")
+        Logger.d(TAG, "getFiles() publicKey='$publicKey' forceRefresh=$forceRefresh week=$weekOffset")
+
+        // СаМеК: список — то, что лежит на диске. Выбранная неделя — просто фильтр
+        // по дате файла (дней, которых нет на диске, показать нечем).
+        fun pick(list: List<ScheduleFile>): List<ScheduleFile> =
+            if (weekOffset == null) list
+            else list.filter { f -> scheduleFileDate(f)?.let { weekOffsetOf(it) } == weekOffset }
 
         if (!forceRefresh && cachedKey == publicKey && cachedFiles.isNotEmpty()) {
             Logger.d(TAG, "getFiles() → из кеша (${cachedFiles.size} файлов)")
-            return@withContext withDebugFile(cachedFiles)
+            return@withContext withDebugFile(pick(cachedFiles))
         }
 
         // ── Попытка 1: Яндекс.Диск ───────────────────────────────────────
@@ -74,7 +104,7 @@ object ScheduleRepository {
             cachedKey   = publicKey
             cachedFiles = files
             lastSource  = "Яндекс.Диск"
-            return@withContext withDebugFile(files)
+            return@withContext withDebugFile(pick(files))
         }
 
         val yandexErr = yandexResult.exceptionOrNull()

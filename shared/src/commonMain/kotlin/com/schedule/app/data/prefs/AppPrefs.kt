@@ -184,6 +184,7 @@ object AppPrefs {
         _groupName.value = ""
         _pinnedGroup.value = ""
         ScheduleRepository.clearCache()
+        WeekSelection.reset()          // у колледжей разные наборы недель
         _college.value = college
     }
 

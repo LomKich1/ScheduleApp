@@ -15,6 +15,8 @@ import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import com.schedule.app.data.prefs.WeekSelection
+import com.schedule.app.ui.components.ScheduleEmptyState
 import com.schedule.app.ui.components.HeaderBottomRaise
 import com.schedule.app.ui.navigation.rememberNavPillBottomPadding
 import com.schedule.app.ui.components.CenteredLoading
@@ -155,6 +157,17 @@ private fun FilesList(
     entranceEdge: CascadeEdge,
 ) {
     val entranceEnabled by AppPrefs.listEntranceAnim.collectAsState()
+
+    // Пустой список — не «пустой экран», а понятное состояние (например, неделя, на
+    // которую у выбранного колледжа нет расписания).
+    if (files.isEmpty()) {
+        val week by WeekSelection.offset.collectAsState()
+        ScheduleEmptyState(
+            title = "Файлов нет",
+            message = if (week != null) "На выбранной неделе расписания нет" else "Расписание пока не опубликовано",
+        )
+        return
+    }
 
     // Раньше короткий список (1-3 файла) центрировался по вертикали внутри
     // доступной высоты — но именно это и было причиной бага со сдвигом:

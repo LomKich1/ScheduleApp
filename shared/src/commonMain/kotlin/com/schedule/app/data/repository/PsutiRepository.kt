@@ -69,8 +69,17 @@ object PsutiRepository {
     // ── Дни (без сети) ──────────────────────────────────────────────────────
 
     /** Дни с сегодняшнего до субботы следующей недели; воскресенья пропускаем. */
-    fun days(): List<ScheduleFile> {
+    /**
+     * [weekOffset] == null — как всегда: с сегодняшнего дня до субботы следующей
+     * недели. Число — выбранная неделя целиком (Пн–Сб; 0 — эта, −1 — прошлая,
+     * +1 — следующая): воскресенья не показываем, занятий в них нет.
+     */
+    fun days(weekOffset: Int? = null): List<ScheduleFile> {
         val today = currentLocalDateTime().date
+        if (weekOffset != null) {
+            val monday = mondayOf(today).plus(7 * weekOffset, DateTimeUnit.DAY)
+            return (0..5).map { fileFor(monday.plus(it, DateTimeUnit.DAY), today) }
+        }
         val last = mondayOf(today).plus(13, DateTimeUnit.DAY)
         val result = mutableListOf<ScheduleFile>()
         var d = today
